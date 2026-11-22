@@ -1,8 +1,11 @@
 ---
-title: "A2: What effect does statistics anxiety have on attainment?"
-author: "Group [7]: [Andreas Ioannou, Ioannis Alexandrides, Zacharias Onyejiaka, Sophie Arthur, Xuyan Wang]"
+title: 'A2: What effect does statistics anxiety have on attainment?'
+author: 'Group [7]: [Andreas Ioannou, Ioannis Alexandrides, Zacharias Onyejiaka, Sophie
+  Arthur, Xuyan Wang]'
 date: "`r format(Sys.Date(), '%d %B %Y')`"
-output: html_document
+output:
+  pdf_document: default
+  html_document: default
 ---
 
 
@@ -57,7 +60,7 @@ We use the SMARVUS dataset (Terry et al., 2023; <https://osf.io/mhg94/>): survey
 * **Attainment:** the **official grade** for the statistics module the student was taking when they did the survey, obtained from university records. Students' self-reported grades for *earlier* modules are less reliable, so we don't use them.
 
 ```{r load-data}
-smarvus_raw <- read_csv("LATEST_VERSION_smarvus_complete_130426.csv",
+smarvus_raw <- read_csv("../data/LATEST_VERSION_smarvus_complete_130426.csv",
                         show_col_types = FALSE, guess_max = 20000)
 ```
 
@@ -81,7 +84,7 @@ has_grade %>%
 
 We handle this in two steps.
 
-1. **Convert each grade to a number, with higher always meaning better.** Numeric grades (including strings like `"62.00%"`) are read with `parse_number()`. Vienna's reversed grades are multiplied by −1, and at Anglia Ruskin a grade of 0 means "no submission", so it becomes missing. Letter grades are mapped to the midpoint of the band given in `grade_category_notes`. York gives no bands, so we use its 9-point grade-point scale. Students with two grades (e.g. `"A, A+"`) get the mean, and entries like `"No stats module on record"` become missing.
+1. **Convert each grade to a number, with higher always meaning better.** Numeric grades (including strings like `"62.00%"`) are read with `parse_number()`. Vienna's reversed grades are multiplied by $-1$, and at Anglia Ruskin a grade of 0 means "no submission", so it becomes missing. Letter grades are mapped to the midpoint of the band given in `grade_category_notes`. York gives no bands, so we use its 9-point grade-point scale. Students with two grades (e.g. `"A, A+"`) get the mean, and entries like `"No stats module on record"` become missing.
 2. **Standardise within module.** A 60% at one university is not the same as a 60% at another. We therefore convert grades to z-scores within each module, so a grade measures performance **relative to classmates taking the same assessment**. This also removes differences in marking standards between modules. Because only the order and spacing of grades within a module matter, the exact numbers assigned to letter grades have little influence (a rank-based check in Section 3.6 confirms this). STARS is standardised within module too, so we compare students *in the same class*, and differences between countries in average anxiety (e.g. from translating the scale) have no effect. Modules with fewer than 10 students are dropped, because their z-scores would be unstable.
 
 ```{r convert-grades}
@@ -178,7 +181,7 @@ ggplot(analysis_data, aes(stars_z, grade_z)) +
        caption = "Grey: one line per university. Red: overall fit.")
 ```
 
-Students are grouped within universities, and the relationship could differ between universities (e.g. because of different assessment types). We therefore fit a linear mixed model with a **random slope for university**: grade<sub>ij</sub> = (β + u<sub>j</sub>) × STARS<sub>ij</sub> + ε<sub>ij</sub>, with u<sub>j</sub> ~ N(0, σ<sub>u</sub><sup>2</sup>). Both variables have mean 0 within each module, so the model needs no intercept.
+Students are grouped within universities, and the relationship could differ between universities (e.g. because of different assessment types). We therefore fit a linear mixed model with a **random slope for university**: $\text{grade}_{ij} = (\beta + u_j) \times \text{STARS}_{ij} + \varepsilon_{ij}$, with $u_j \sim N(0, \sigma_u^2)$. Both variables have mean 0 within each module, so the model needs no intercept.
 
 ```{r main-model}
 main_model <- lmer(grade_z ~ 0 + stars_z + (0 + stars_z | university), data = analysis_data)
@@ -187,7 +190,7 @@ main_beta <- unname(fixef(main_model)["stars_z"])
 main_ci <- unname(confint(main_model, parm = "stars_z", method = "profile"))
 ```
 
-Both variables are standardised within module, so β is a pooled within-module correlation: r = `r fmt(main_beta)`, 95% CI [`r fmt(main_ci[1])`, `r fmt(main_ci[2])`]. The SD of the slope across universities is small (`r fmt(attr(VarCorr(main_model)$university, "stddev"))`). As in the Week 8 lecture, we convert r to d with `effectsize::r_to_d()` (d = 2r / √(1 − r<sup>2</sup>)), applying it to the estimate and to both ends of the confidence interval:
+Both variables are standardised within module, so $\beta$ is a pooled within-module correlation: r = `r fmt(main_beta)`, 95% CI [`r fmt(main_ci[1])`, `r fmt(main_ci[2])`]. The SD of the slope across universities is small (`r fmt(attr(VarCorr(main_model)$university, "stddev"))`). As in the Week 8 lecture, we convert r to d with `effectsize::r_to_d()` ($d = 2r / \sqrt{1 - r^2}$), applying it to the estimate and to both ends of the confidence interval:
 
 ```{r convert-to-d}
 main_d <- r_to_d(c(main_beta, main_ci))
@@ -264,7 +267,7 @@ rob_tbl <- as_tibble(rob, rownames = "Analysis") %>%
 kable(rob_tbl, caption = "Table 4: Cohen's d under alternative analysis choices.")
 ```
 
-Every version gives d between `r fmt(min(rob_tbl$d))` and `r fmt(max(rob_tbl$d))`, and none of the confidence intervals includes zero. There is little heterogeneity between modules (I<sup>2</sup> = `r fmt(ma$I2, 0)`%). Three findings are worth highlighting:
+Every version gives d between `r fmt(min(rob_tbl$d))` and `r fmt(max(rob_tbl$d))`, and none of the confidence intervals includes zero. There is little heterogeneity between modules ($I^2$ =`r fmt(ma$I2, 0)`%). Three findings are worth highlighting:
 
 * The rank-based version (c) gives the same answer, so neither the very low marks nor the coding of letter grades drives the result.
 * R-MARS-S (h) agrees with STARS.
