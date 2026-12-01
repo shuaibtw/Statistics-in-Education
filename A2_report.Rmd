@@ -1,0 +1,666 @@
+---
+title: "A2: What effect does statistics anxiety have on attainment?"
+author: "Group 7: Andreas Ioannou, Ioannis Alexandrides, Zacharias Onyejiaka, Sophie Arthur, Xuyan Wang"
+output:
+  pdf_document:
+    number_sections: false
+  html_document:
+    number_sections: false
+geometry: margin=1.7cm
+fontsize: 10pt
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{multicol}
+  - \usepackage{needspace}
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+  - \usepackage{xurl}
+  - \newcommand{\bmc}{\begin{multicols}{2}}
+  - \newcommand{\emc}{\end{multicols}}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, comment = "#>",
+                      fig.width = 6.5, fig.height = 3, dpi = 110)
+if (knitr::is_latex_output()) knitr::opts_chunk$set(size = "scriptsize")
+
+library(tidyverse)
+library(lme4)
+library(effectsize)
+library(metafor)
+library(knitr)
+library(patchwork)
+# If any are missing: install.packages(c("tidyverse", "lme4", "effectsize", "metafor", "patchwork"))
+
+theme_set(theme_minimal(base_size = 9))
+fmt <- function(x, k = 2) formatC(x, format = "f", digits = k)
+ordinal <- function(i) paste0(i, if (i %% 100 %in% 11:13) "th" else c("th", "st", "nd", "rd", rep("th", 6))[i %% 10 + 1])
+r2d <- function(r) effectsize::r_to_d(r)   # d = 2r / sqrt(1 - r^2), as in the Week 5 notes
+tab <- function(x, caption, ...) {   # booktabs tables in small type for PDF; plain tables for HTML
+  if (!knitr::is_latex_output()) return(kable(x, format = "html", caption = caption, ...))
+  k <- kable(x, format = "latex", caption = caption, booktabs = TRUE, linesep = "", ...)
+  k <- sub("\\begin{table}", "\\begin{table}[H]", k, fixed = TRUE)
+  knitr::asis_output(sub("\\centering", "\\centering\\small", k, fixed = TRUE))
+}
+set.seed(10108)
+```
+
+```{r precompute, include=FALSE, ref.label=c("load-data", "convert-grades", "score-scales", "exclusions", "standardise", "reliability", "meta-fun", "main-meta", "spec-grid")}
+# Runs the analysis code from Section 3 first, so every number in Sections 1 and 2 comes from the code.
+```
+
+```{r summary-text, include=FALSE}
+S <- main$summary
+summary_text <- paste0(
+  "We used official statistics-module grades (", n_distinct(has_grade$university),
+  " universities) and total STARS score. We excluded students who failed the attention-amnesty question or either attention check in the anxiety block, or who had incomplete STARS or no codable grade, and one module whose grades were almost all identical. As grading scales differ, we correlated STARS with grade within each module (at least 10 students; k = ",
+  S$k, "), pooled the Fisher-z correlations by random-effects meta-analysis (REML, Hartung-Knapp interval) and converted r to Cohen's d. We checked ",
+  nrow(spec_grid), " combinations of analytic choices and adjusted for prior mathematics grades where available.")
+n_words <- lengths(strsplit(summary_text, "\\s+"))
+stopifnot(n_words <= 100)
+```
+
+# 1. Effect size summary
+
+d = `r fmt(S$d)`, 95% CI [`r fmt(S$d_lo)`, `r fmt(S$d_hi)`] based on N = `r S$N`.
+
+*(A correlation rescaled to Cohen's $d$, not a difference between two observed groups; negative: students with more statistics anxiety obtained lower grades.)*
+
+# 2. Summary of the analysis approach
+
+`r summary_text`
+
+# 3. Details of the analysis
+
+## 3.1 What we estimate, and why
+
+SMARVUS is observational, so we estimate an *association*, not a causal effect (Section 3.7): the correlation between a student's STARS score and their grade relative to classmates, averaged over modules and rescaled to Cohen's $d$. Two features of the data drive the design. **Grades are not on a common scale** (percentages, 0--10, 0--20, 1--5, reversed scales, letters): pooling raw grades gives a correlation of `r sprintf("%+.2f", cor(step5$stars_score, step5$grade_num))`, the *wrong* sign, because scales and average anxiety both differ between countries. And **students are clustered** in modules and universities, where the association may differ. We therefore correlate anxiety and grade *within each module*, where everyone sat the same assessment, and combine the module correlations by random-effects meta-analysis (Week 7), which lets the true association vary between modules.
+
+## 3.2 Data and measures
+
+SMARVUS (Terry et al., 2023; <https://osf.io/mhg94/>) has `r format(nrow(smarvus_raw), big.mark = ",")` students from `r n_distinct(smarvus_raw$university)` universities. We used the file `r smarvus_file`, with R `r paste(R.version$major, R.version$minor, sep = ".")`, metafor `r as.character(packageVersion("metafor"))` and lme4 `r as.character(packageVersion("lme4"))`. All R code is printed in the Appendix, in the order it runs; the `.Rmd` reproduces every number in the report.
+
+```{r load-data}
+smarvus_file <- c("LATEST_VERSION_smarvus_complete_130426.csv",   # first of these found is used,
+                  "OLD_VERSION_smarvus_complete_050524.csv",      # and Section 3.2 prints its name
+                  "smarvus_complete_050524.csv") %>% keep(file.exists) %>% .[1]
+smarvus_raw <- read_csv(smarvus_file, show_col_types = FALSE, guess_max = 20000)
+stopifnot(!anyDuplicated(smarvus_raw$unique_id),                       # one row per student
+          as.matrix(smarvus_raw[paste0("Q7.1_", 1:23)]) %in% c(1:5, NA))  # STARS items coded 1-5
+```
+
+* **Statistics anxiety:** the sum of the 23 STARS items (`Q7.1_1`--`Q7.1_23`, each 1--5); a missing item gives a missing total. **Why STARS?** SMARVUS has two statistics-anxiety scales. STARS (Cruise et al., 1985) was written for statistics students: its three anxiety subscales ask about statistics tests and classes (8 items), interpreting statistical output (11) and asking for help (4) (Terry et al., 2023). It has been validated on 650 UK psychology undergraduates (Hanna et al., 2008), the population most of our sample comes from. R-MARS-S is instead a maths-anxiety scale (R-MARS) whose 20 items were reworded to refer to statistics; it has no help-seeking facet, and one R-MARS item, "Reading a cash register receipt after your purchase", could not be translated into a statistics context, so the original maths item stands in its place (Terry et al., 2023). That item is the only one in either scale that barely fits the rest (item--rest $r=$ `r fmt(rmarss_weak)`, Table 2): it is not about statistics. We therefore take the purpose-built scale as primary and R-MARS-S as a check; the two correlate `r fmt(r_rmarss)` and give the same answer (Section 3.6).
+* **Attainment:** the **official grade**, from university records, for the statistics module the student was taking when surveyed. Official grades exist for `r n_distinct(has_grade$university)` universities (`r nrow(has_grade)` students), on four kinds of scale (Table 1). We convert each to a number with higher meaning better: numeric strings via `parse_number()`, Vienna's reversed 1--5 grades negated, an Anglia Ruskin 0 ("no submission") set to missing, and letters mapped to the midpoint of the band stated in `grade_category_notes` (York: its 9-point grade-point scale). The `r n_two` York students with two recorded grades (e.g. `"A, A+"`) get their mean. Within a module only the order and spacing of grades matter.
+
+```{r grade-table}
+has_grade %>%
+  mutate(Type = case_when(
+    university %in% names(letter_maps) ~ "Letters (A1-F, A+-F, A-E, A-F)",
+    university == "University of Vienna" ~ "Reversed numeric (1 = best)",
+    grade_high == "100" ~ "Percentage (0-100)",
+    TRUE ~ "Other numeric (1-5, 0-10, 1-10, 0-20)")) %>%
+  summarise(Universities = n_distinct(university), Students = n(), .by = Type) %>%
+  arrange(desc(Students)) %>% rename(`Scale type` = Type) %>%
+  tab("Grading scales among universities with official grades.")
+```
+
+**Is STARS reliable?** We measure this by Cronbach's (1951) $\alpha$, not covered in the course. For a total $X=\sum_{i=1}^k X_i$ of $k$ items,
+$$\alpha=\frac{k}{k-1}\left(1-\frac{\sum_i \operatorname{Var}(X_i)}{\operatorname{Var}(X)}\right),\qquad \operatorname{Var}(X)=\sum_i \operatorname{Var}(X_i)+\sum_{i\neq j}\operatorname{Cov}(X_i,X_j).$$
+*Intuition:* if the items were unrelated noise, the covariances would vanish and $\alpha=0$; the more the items rise and fall together (all tracking the same anxiety), the larger the covariance share of $\operatorname{Var}(X)$ and the closer $\alpha$ is to 1. *Formally*, under classical test theory with uncorrelated item errors, $\alpha$ is a lower bound on the reliability $\rho_{XX'}$, the share of $\operatorname{Var}(X)$ that is true-score variance (Novick & Lewis, 1967). On our analysis sample $\alpha=$ `r fmt(alpha)` for STARS (Table 2), so at least about `r fmt(100 * alpha, 0)`% of the variation in STARS totals reflects real differences between students. The item diagnostics back this up: every STARS item correlates at least `r fmt(rel$min_ir[1])` with the total of the others, deleting any one item never raises $\alpha$ above `r fmt(rel$max_aid[1])`, and each subscale is reliable on its own (`r fmt(min(rel$alpha[2:4]))`--`r fmt(max(rel$alpha[2:4]))`). This matters because measurement error attenuates correlations, $r_{\text{obs}}=r_{\text{true}}\sqrt{\rho_{XX'}\rho_{YY'}}$ (Spearman, 1904): STARS can shrink our correlation by a factor of at most $\sqrt{`r fmt(alpha)`}\approx$ `r fmt(sqrt(alpha))`, so any real attenuation comes from the grades. A very high $\alpha$ can also come from many items or near-duplicate items, but the mean inter-item correlation is a moderate `r fmt(rel$mean_r[1])`: the items agree without repeating each other.
+
+```{r reliability}
+cronbach <- function(m) { k <- ncol(m); k / (k - 1) * (1 - sum(apply(m, 2, var)) / var(rowSums(m))) }
+rel_row <- function(its) {          # alpha and item diagnostics on the analysis sample
+  m <- as.matrix(analysis_data[, its]); m <- m[complete.cases(m), ]; R <- cor(m)
+  item_rest <- sapply(seq_along(its), \(i) cor(m[, i], rowSums(m[, -i])))
+  tibble(Items = length(its), alpha = cronbach(m), mean_r = mean(R[upper.tri(R)]),
+         min_ir = min(item_rest), max_aid = max(sapply(seq_along(its), \(i) cronbach(m[, -i]))))
+}
+rmarss_items <- c(paste0("Q7.2_", 1:19), "Q8.2_11")
+rel <- imap_dfr(list("STARS (total)" = stars_all, "STARS: test and class anxiety" = test_items,
+                     "STARS: interpretation anxiety" = interp_items, "STARS: fear of asking for help" = help_items,
+                     "R-MARS-S" = rmarss_items), \(its, nm) bind_cols(Scale = nm, rel_row(its)))
+alpha <- rel$alpha[1]; alpha_rmarss <- rel$alpha[5]; rmarss_weak <- rel$min_ir[5]
+m_rm <- as.matrix(analysis_data[, rmarss_items]); m_rm <- m_rm[complete.cases(m_rm), ]
+weakest <- rmarss_items[which.min(sapply(seq_along(rmarss_items), \(i) cor(m_rm[, i], rowSums(m_rm[, -i]))))]
+stopifnot(weakest == "Q8.2_11", all(rel$min_ir[1:4] > 0.4))   # the untranslated cash-register item; text relies on this
+rel %>% mutate(across(alpha:max_aid, fmt)) %>%
+  tab("Reliability on the analysis sample. Item-rest r: correlation of an item with the total of the other items (smallest shown); alpha if deleted: largest alpha after removing one item.",
+      col.names = c("Scale", "Items", "Cronbach's alpha", "Mean inter-item r", "Smallest item-rest r", "Largest alpha if deleted"))
+```
+
+```{r convert-grades, echo=FALSE}
+letter_maps <- list(
+  "Brawijaya University" = c(A = 90, "B+" = 77.5, B = 72, "C+" = 64.5, C = 57.5, "D+" = 52.5, D = 47, E = 22),
+  "MEF University" = c(A = 95, "A-" = 84.5, "B+" = 77, B = 72, "B-" = 67, "C+" = 62, C = 57,
+                       "C-" = 52, "D+" = 47, D = 39.5, F = 17),
+  "University of Limerick" = c(A1 = 90, A2 = 77, B1 = 72, B2 = 67, B3 = 62, C1 = 57, C2 = 52,
+                               C3 = 47, D1 = 42, D2 = 37, F = 17),
+  "York University" = c("A+" = 9, A = 8, "B+" = 7, B = 6, "C+" = 5, C = 4, "D+" = 3, D = 2, E = 1, F = 0))
+
+convert_grade <- function(grade, university) {
+  map2_dbl(grade, university, function(g, u) {
+    if (u %in% names(letter_maps)) {
+      vals <- letter_maps[[u]][str_trim(str_split(g, ",")[[1]])]
+      return(if (any(is.na(vals))) NA_real_ else mean(vals))
+    }
+    x <- suppressWarnings(parse_number(g))
+    if (u == "Anglia Ruskin University" && isTRUE(x == 0)) return(NA_real_)
+    if (u == "University of Vienna") x <- -x
+    x
+  })
+}
+has_grade <- smarvus_raw %>%
+  filter(!is.na(grade), !grade %in% c("Not Available", "Not Administered")) %>%
+  mutate(grade_num = convert_grade(grade, university),
+         module = paste(university, grade_module_name, sep = " | "),
+         # audit: is a numeric grade inside the scale stated by the university?
+         g_raw = suppressWarnings(parse_number(grade)),
+         g_lo = suppressWarnings(parse_number(grade_low)), g_hi = suppressWarnings(parse_number(grade_high)),
+         in_scale = is.na(g_raw) | is.na(g_lo) | is.na(g_hi) | (g_raw >= pmin(g_lo, g_hi) & g_raw <= pmax(g_lo, g_hi)))
+n_two <- sum(str_detect(has_grade$grade, ","))
+stopifnot(all(has_grade$university[str_detect(has_grade$grade, ",")] == "York University"))
+```
+
+```{r score-scales, echo=FALSE}
+items <- function(i, block = "Q7.1_") paste0(block, i)
+stars_all <- items(1:23)
+test_items <- items(c(1, 4, 8, 10, 13, 15, 21, 22)); help_items <- items(c(3, 16, 19, 23))
+interp_items <- setdiff(stars_all, c(test_items, help_items))
+score <- function(dat, its) rowSums(dat[, its])
+has_grade <- has_grade %>%
+  mutate(stars_score  = score(., stars_all),
+         stars_test   = score(., test_items),
+         stars_help   = score(., help_items),
+         stars_interp = score(., interp_items),
+         stars_narm   = if_else(rowSums(!is.na(.[, stars_all])) > 0, rowSums(.[, stars_all], na.rm = TRUE), NA_real_),
+         rmarss_score = score(., c(items(1:19, "Q7.2_"), "Q8.2_11")),
+         rmars_score  = score(., items(1:20, "Q8.2_")),
+         sticsa_score = score(., items(1:21, "Q9.1_")))
+r_rmarss <- cor(has_grade$stars_score, has_grade$rmarss_score, use = "complete.obs")
+```
+
+## 3.3 Exclusions
+
+As in the Week 8 workshop, we keep students who answered "Yes" to the attention-amnesty question and passed both attention checks in the anxiety block (`Q7.1_24 == 1`, `Q8.1_21 == 5`), since that block contains our predictor. Two universities (Hasan Kalyoncu, MEF) never administered these checks, so a check counts against a student only where it was used. On the Sussex responses these rules keep `r sum(checks$amnesty_ok & checks$anxiety_checks_ok & smarvus_raw$university == "University of Sussex")` students, matching the workshop.
+
+```{r exclusions}
+pass_check <- function(x, correct, uni) (x %in% correct) | !ave(!is.na(x), uni, FUN = any)
+checks <- smarvus_raw %>%
+  transmute(unique_id,
+            amnesty_ok = attention_amnesty %in% "Yes",
+            anxiety_checks_ok = pass_check(Q7.1_24, 1, university) &
+                                pass_check(Q8.1_21, 5, university),
+            later_checks_ok = pass_check(Q9.1_22, 1, university) & pass_check(Q11.1_9, 3, university) &
+                              pass_check(Q13.1_17, 2, university) & pass_check(Q15.1_9, 4, university))
+step1 <- has_grade %>% left_join(checks, by = "unique_id")
+step2_all <- step1 %>% filter(!is.na(grade_num))                   # codable grade
+top_share <- step2_all %>% summarise(n = n(), top = max(table(grade_num)) / n(), .by = module)
+flat  <- top_share$module[top_share$n >= 10 & top_share$top > 0.9]  # grades almost all identical
+step2 <- step2_all %>% filter(!module %in% flat)
+step3 <- step2 %>% filter(amnesty_ok)                              # attention amnesty
+step4 <- step3 %>% filter(anxiety_checks_ok)                       # anxiety-block checks
+step5 <- step4 %>% filter(!is.na(stars_score))                     # complete STARS
+```
+
+```{r standardise, echo=FALSE}
+# z-scores within module (used by the multilevel models)
+standardise_within_module <- function(dat, x = "stars_score", min_n = 10) {
+  dat %>%
+    filter(!is.na(grade_num), !is.na(.data[[x]])) %>%
+    group_by(module) %>% filter(n() >= min_n) %>%
+    mutate(grade_z = as.numeric(scale(grade_num)), stars_z = as.numeric(scale(.data[[x]]))) %>%
+    ungroup() %>% filter(!is.na(grade_z), !is.na(stars_z))
+}
+analysis_data <- standardise_within_module(step5)
+```
+
+**A module with (almost) one grade.** At Southampton, `r fs <- top_share[top_share$module %in% flat, ]; round(fs$top * fs$n)` of the `r fs$n` codable grades are exactly `r names(which.max(table(step2_all$grade_num[step2_all$module %in% flat])))`, which looks like a default or provisional mark (in every other module of 10 or more students the most common grade covers at most `r fmt(100 * max(top_share$top[top_share$n >= 10 & !top_share$module %in% flat]), 0)`%). Such a module's correlation rests on the handful of students with a different mark. We therefore drop any module in which one value accounts for more than 90% of grades; only this module meets the rule. Keeping it gives $d=$ `r fmt(run_meta(filter(step2_all, amnesty_ok, anxiety_checks_ok, !is.na(stars_score)))$summary$d)` (Figure 3). `r stopifnot(length(flat) == 1, grepl("Southampton", flat))`
+
+```{r flow}
+tibble(Step = c("Official grade recorded", "Grade converted to a number", "Southampton module removed",
+                "Answered 'Yes' to the attention amnesty", "Passed the anxiety-block attention checks",
+                "Complete STARS", "In a module with at least 10 such students"),
+       Students = c(nrow(step1), nrow(step2_all), nrow(step2), nrow(step3), nrow(step4), nrow(step5),
+                    nrow(analysis_data))) %>%
+  tab("Students remaining after each exclusion step.")
+```
+
+The final sample of **N = `r nrow(analysis_data)`** students (Table 3) comes from `r n_distinct(analysis_data$module)` modules at `r n_distinct(analysis_data$university)` universities in `r n_distinct(analysis_data$country)` countries, `r fmt(100 * mean(analysis_data$degree_major %in% "Psychology"), 0)`% studying psychology.
+
+## 3.4 Main analysis: random-effects meta-analysis of within-module correlations
+
+For module $j$ with $n_j$ students and sample correlation $r_j$, the Fisher transform $z_j=\operatorname{arctanh}(r_j)$ is approximately normal with variance $1/(n_j-3)$. We fit
+$$z_j=\mu+u_j+e_j,\qquad u_j\sim N(0,\tau^2),\quad e_j\sim N\!\left(0,\tfrac{1}{n_j-3}\right),$$
+by REML (`metafor::rma`; Viechtbauer, 2010) with the Hartung--Knapp adjustment (Hartung & Knapp, 2001), which gives better-calibrated intervals when the number of modules is modest (Harrer et al., 2021). We map $\hat\mu$ and its interval limits to $r=\tanh\hat\mu$ and then to $d=2r/\sqrt{1-r^2}$ (Borenstein et al., 2009, pp. 45--49). This $d$ is the standardised difference between two equal-sized groups that would produce correlation $r$: a *rescaling* of $r$, not a contrast between observed groups.
+
+```{r meta-fun}
+run_meta <- function(dat, x = "stars_score", method = "pearson", min_n = 10) {
+  per_mod <- dat %>%
+    filter(!is.na(.data[[x]]), !is.na(grade_num)) %>%
+    summarise(n = n(), sd_x = sd(.data[[x]]), sd_y = sd(grade_num),
+              r = suppressWarnings(if_else(n >= 3 & sd_x > 0 & sd_y > 0,
+                                           cor(.data[[x]], grade_num, method = method), NA_real_)),
+              .by = c(university, module)) %>%
+    filter(n >= min_n, !is.na(r)) %>%
+    # Fisher variance; for Spearman's rho the Bonett & Wright (2000) variance
+    mutate(yi = atanh(r), vi = if (method == "spearman") (1 + r^2 / 2) / (n - 3) else 1 / (n - 3))
+  fit <- rma(yi, vi, data = per_mod, method = "REML", test = "knha")
+  pr <- predict(fit, transf = transf.ztor)
+  list(per_mod = per_mod, fit = fit,
+       summary = tibble(k = fit$k, N = sum(per_mod$n),
+                        r = pr$pred, r_lo = pr$ci.lb, r_hi = pr$ci.ub,
+                        d = r2d(r), d_lo = r2d(r_lo), d_hi = r2d(r_hi),
+                        tau2 = fit$tau2, I2 = fit$I2, pi_lo = r2d(pr$pi.lb), pi_hi = r2d(pr$pi.ub)))
+}
+```
+
+```{r main-meta}
+main <- run_meta(step5)
+stopifnot(main$summary$N == nrow(analysis_data))
+```
+
+```{r main-table, echo=FALSE}
+ci <- function(a, b, k = 2) sprintf("[%s, %s]", fmt(a, k), fmt(b, k))
+mt <- main$summary %>%
+  transmute(k, N, r = paste(fmt(r, 3), ci(r_lo, r_hi, 3)), d = paste(fmt(d), ci(d_lo, d_hi)),
+            tau2 = fmt(tau2, 4), I2 = fmt(I2, 0), pi = ci(pi_lo, pi_hi))
+if (knitr::is_latex_output()) {
+  tab(mt, "Main analysis: random-effects meta-analysis of the within-module correlations.", escape = FALSE,
+      col.names = c("Modules", "$N$", "$r$ [95\\% CI]", "$d$ [95\\% CI]", "$\\hat\\tau^2$", "$I^2$ (\\%)", "95\\% PI for $d$"))
+} else {
+  tab(mt, "Main analysis: random-effects meta-analysis of the within-module correlations.",
+      col.names = c("Modules", "N", "r [95% CI]", "d [95% CI]", "\u03c4\u00b2", "I\u00b2 (%)", "95% PI for d"))
+}
+```
+
+```{r forest, echo=FALSE, fig.height=3.6, fig.cap="Within-module association between STARS and grade as $d$ with 95\\% CIs (module size in brackets; triangles: letter grades coded as band midpoints). Bottom row: pooled estimate (diamond) with its 95\\% prediction interval (thin line). Dashed line: pooled $d$. Intervals are cut at the plot edges."}
+fd <- main$per_mod %>%
+  group_by(university) %>% mutate(lab = paste0(str_replace(university, " University", " Univ."),
+                                               if (dplyr::n() > 1) paste0(" [", row_number(), "]") else "",
+                                               " (", n, ")")) %>% ungroup() %>%
+  mutate(d = r2d(r), lo = r2d(tanh(yi - 1.96 * sqrt(vi))), hi = r2d(tanh(yi + 1.96 * sqrt(vi))),
+         kind = if_else(university %in% names(letter_maps), "Letter grades", "Numeric grades"),
+         pi_lo = NA_real_, pi_hi = NA_real_) %>%
+  arrange(n)
+fd <- bind_rows(fd, tibble(lab = "Pooled (random effects)", d = S$d, lo = S$d_lo, hi = S$d_hi,
+                           kind = "Pooled", pi_lo = S$pi_lo, pi_hi = S$pi_hi))
+fd$lab <- factor(fd$lab, levels = c("Pooled (random effects)", fd$lab[fd$kind != "Pooled"]))
+ggplot(fd, aes(d, lab, colour = kind, shape = kind)) +
+  geom_vline(xintercept = 0, colour = "grey50") +
+  geom_vline(xintercept = S$d, colour = "firebrick", linetype = "dashed", linewidth = 0.3) +
+  geom_linerange(aes(xmin = pi_lo, xmax = pi_hi), linewidth = 0.4, na.rm = TRUE) +
+  geom_pointrange(aes(xmin = lo, xmax = hi, size = kind), linewidth = 0.4) +
+  scale_colour_manual(values = c("Numeric grades" = "grey20", "Letter grades" = "grey20", "Pooled" = "firebrick"), guide = "none") +
+  scale_shape_manual(values = c("Numeric grades" = 16, "Letter grades" = 17, "Pooled" = 18), guide = "none") +
+  scale_size_manual(values = c("Numeric grades" = 0.25, "Letter grades" = 0.25, "Pooled" = 0.6), guide = "none") +
+  labs(x = "Cohen's d (negative = more anxiety, lower grade)", y = NULL) +
+  coord_cartesian(xlim = c(-3, 1.5)) +
+  theme(axis.text.y = element_text(size = 8), axis.text.x = element_text(size = 8))
+```
+
+The pooled association is negative: $r=$ `r fmt(S$r, 3)`, so $d=$ **`r fmt(S$d)`** (95% CI `r fmt(S$d_lo)` to `r fmt(S$d_hi)`). Of the `r nrow(main$per_mod)` modules, `r sum(main$per_mod$r < 0)` have a negative correlation; the `r sum(main$per_mod$r > 0)` positive ones each have at most `r max(main$per_mod$n[main$per_mod$r > 0])` students and wide intervals (Figure 1). Heterogeneity is modest ($\hat\tau^2=$ `r fmt(S$tau2, 4)`, $I^2=$ `r fmt(S$I2, 0)`%: about `r if (S$I2 < 25) "a fifth" else paste0(fmt(S$I2, 0), "%")` of the spread between module estimates reflects real differences, the rest sampling noise), so the prediction interval for a *new* module, `r fmt(S$pi_lo)` to `r fmt(S$pi_hi)`, lies entirely below zero.
+
+**Respecting the clustering.** Several universities contribute more than one module, so we re-fit with modules nested in universities (`rma.mv`), and as a multilevel model on within-module $z$-scores with a random slope by university, $\text{grade}_{ij}=(\beta+v_j)\,\text{STARS}_{ij}+\varepsilon_{ij}$ (no intercept: both variables have mean 0 in every module).
+
+```{r crosschecks, echo=FALSE}
+mv <- rma.mv(yi, vi, random = ~ 1 | university/module, data = main$per_mod, test = "t")
+d_mv <- r2d(tanh(c(est = unname(coef(mv)), lo = mv$ci.lb, hi = mv$ci.ub)))
+m_main <- lmer(grade_z ~ 0 + stars_z + (0 + stars_z | university), data = analysis_data)
+d_lmer <- function(m, ci = "Wald")
+  c(d = r2d(fixef(m)[["stars_z"]]), r2d(confint(m, parm = "stars_z", method = ci)))
+lmer_main <- d_lmer(m_main, ci = "profile")   # estimate, lower, upper
+stopifnot(abs(d_mv[["est"]] - S$d) < 0.02, abs(lmer_main[[1]] - S$d) < 0.02)
+```
+
+They give $d=$ `r fmt(d_mv[["est"]])` (95% CI `r fmt(d_mv[["lo"]])` to `r fmt(d_mv[["hi"]])`; university and module variance components `r fmt(mv$sigma2[1], 4)` and `r fmt(mv$sigma2[2], 4)`) and $d=$ `r fmt(lmer_main[1])` (profile CI `r fmt(lmer_main[2])` to `r fmt(lmer_main[3])`; between-university slope SD `r fmt(attr(VarCorr(m_main)$university, "stddev"))`). Both agree with the headline to within 0.02.
+
+## 3.5 Could prior attainment or other variables explain the association?
+
+**Prior attainment** is the most plausible confounder. SMARVUS records a self-reported school maths grade, but in national formats that cannot share one scale. The within-module design gets round this: an adjustment only needs prior grades to be comparable *within* a module, whose students mostly share a school system. We use the three formats recorded cleanly: GCSE maths at the eight UK universities (letters mapped to the 9--1 scale through Ofqual's alignment points A = 7, C = 4, G = 1, with A* = 8.5, B = 5.5; Ofqual, 2025), the Matura in Vienna (1--5, reversed) and the Grade 11 maths percentage at York; other universities use mixed free-text scales, which we leave out rather than guess. In each module with at least 10 such students we compute the partial correlation of STARS ($x$) and grade ($y$) given prior grade ($z$), $r_{xy\cdot z}=(r_{xy}-r_{xz}r_{yz})/\sqrt{(1-r_{xz}^2)(1-r_{yz}^2)}$, whose Fisher transform has variance $1/(n-4)$, and pool as before.
+
+```{r prior-parse, echo=FALSE}
+gcse_unis <- c("Anglia Ruskin University", "Bournemouth University", "Queen's University Belfast", "Teesside University",
+               "University of Bradford", "University of Lincoln", "University of Southampton", "University of Sussex")
+gcse_letters <- c("A*" = 8.5, A = 7, B = 5.5, C = 4, D = 3, E = 2, F = 1.5, G = 1, U = 0)
+lead_num <- function(g, lo, hi) {   # leading number of a free-text entry, if it lies in [lo, hi]
+  x <- as.numeric(str_match(str_replace(g, ",", "."), "^(\\d+(\\.\\d+)?)(\\D|$)")[, 2])
+  if_else(x >= lo & x <= hi, x, NA_real_)
+}
+prior_grade <- function(dat) {
+  g <- str_to_upper(str_trim(dat$math_edu_grade_gcse))   # e.g. "6", "B", "7 (A)", "5/C"
+  gcse <- coalesce(lead_num(g, 1, 9), unname(gcse_letters[str_match(g, "^(A\\*|[A-GU])(\\s|\\(|/|$)")[, 2]]))
+  case_when(dat$university %in% gcse_unis ~ gcse,
+            dat$university == "University of Vienna" ~ -lead_num(str_trim(dat$math_edu_grade_matura_abitur), 1, 5),
+            dat$university == "York University" ~ lead_num(str_trim(dat$math_edu_grade_grade11a), 1, 100),
+            TRUE ~ NA_real_)
+}
+```
+
+```{r prior-adjust}
+step5 <- step5 %>% mutate(prior = prior_grade(.))
+pm <- step5 %>% filter(!is.na(prior)) %>%
+  summarise(n = n(), r_xy = cor(stars_score, grade_num), r_xz = cor(stars_score, prior),
+            r_yz = cor(grade_num, prior), .by = module) %>%
+  filter(n >= 10, !is.na(r_xy + r_xz + r_yz)) %>%
+  mutate(r_xy.z = (r_xy - r_xz * r_yz) / sqrt((1 - r_xz^2) * (1 - r_yz^2)))
+pool <- function(es) {
+  f <- rma(yi, vi, data = es, method = "REML", test = "knha"); tanh(c(f$b[1], f$ci.lb, f$ci.ub))
+}
+unadj <- pool(escalc("ZCOR", ri = r_xy, ni = n, data = pm))                  # same students
+adj   <- pool(escalc("ZPCOR", ri = r_xy.z, ni = n, mi = rep(2, nrow(pm)), data = pm))  # 1/(n-4)
+```
+
+```{r prior-aux, echo=FALSE}
+p_yz <- pool(escalc("ZCOR", ri = r_yz, ni = n, data = pm))   # pooled r: prior grade and module grade
+p_xz <- pool(escalc("ZCOR", ri = r_xz, ni = n, data = pm))   # pooled r: prior grade and STARS
+```
+
+On these `r sum(pm$n)` students in `r nrow(pm)` modules, the unadjusted association is $d=$ `r fmt(r2d(unadj[1]))` (95% CI `r fmt(r2d(unadj[2]))` to `r fmt(r2d(unadj[3]))`), close to the headline, and adjusting for prior grade gives $d=$ **`r fmt(r2d(adj[1]))`** (`r fmt(r2d(adj[2]))` to `r fmt(r2d(adj[3]))`), `r fmt(100 * (1 - r2d(adj[1]) / r2d(unadj[1])), 0)`% smaller. Prior grade is a genuine confounder (pooled correlations `r fmt(p_yz[1])` with module grade, `r fmt(p_xz[1])` with STARS) but explains only a small part of the association. A coarse, self-reported prior grade measures attainment with error, and a mismeasured confounder is under-adjusted for, so the fully adjusted association is probably somewhat closer to zero. We keep the unadjusted headline because the adjustment covers only about half the sample.
+
+**Other variables.** Following Terry et al. (2023, Sections 2.4--2.5) we also fit multilevel models on within-module $z$-scores (as in Section 3.4) adjusting for demographics and for maths anxiety (R-MARS) and trait anxiety (STICSA).
+
+```{r adjusted-models, echo=FALSE}
+covs <- analysis_data %>%
+  mutate(gender = fct_lump_min(replace_na(gender, "Missing"), 30, other_level = "Other/missing"),
+         across(c(age, degree_year), ~ replace_na(.x, "Missing")),
+         spld = case_when(is.na(spld) ~ "Missing", spld == "I do not have an SpLD" ~ "No", TRUE ~ "Yes"))
+m_demog <- lmer(grade_z ~ stars_z + gender + age + degree_year + spld + (0 + stars_z | university), data = covs)
+anx <- analysis_data %>% filter(!is.na(rmars_score), !is.na(sticsa_score)) %>% group_by(module) %>%
+  mutate(rmars_z = as.numeric(scale(rmars_score)), sticsa_z = as.numeric(scale(sticsa_score))) %>% ungroup()
+m_base <- lmer(grade_z ~ 0 + stars_z + (0 + stars_z | university), data = anx)    # same students, STARS only
+m_anx  <- lmer(grade_z ~ 0 + stars_z + rmars_z + sticsa_z + (0 + stars_z | university), data = anx)
+ci_anx <- confint(m_anx, method = "Wald")[c("stars_z", "rmars_z", "sticsa_z"), ]
+stopifnot(ci_anx["stars_z", 2] < 0, ci_anx["rmars_z", 1] < 0, ci_anx["rmars_z", 2] > 0, ci_anx["sticsa_z", 1] < 0, ci_anx["sticsa_z", 2] > 0)
+coef_row <- function(m, term, label) {
+  ci <- confint(m, parm = term, method = "Wald")
+  tibble(Model = label, Term = term, N = nobs(m), Coefficient = fmt(fixef(m)[term], 3),
+         `95% CI` = paste0("[", fmt(ci[1]), ", ", fmt(ci[2]), "]"))
+}
+m_quad <- lmer(grade_z ~ stars_z + I(stars_z^2) + (0 + stars_z | university), data = analysis_data)
+fifths <- analysis_data %>% mutate(q = ntile(stars_z, 5)) %>% summarise(g = mean(grade_z), .by = q) %>% arrange(q) %>% pull(g)
+cf <- function(m, term) { ci <- confint(m, parm = term, method = "Wald")
+  sprintf("%s [%s, %s]", fmt(fixef(m)[[term]]), fmt(ci[1]), fmt(ci[2])) }
+```
+
+The STARS coefficient (grade SDs per SD of anxiety, 95% Wald CI) is `r cf(m_base, "stars_z")` alone and `r cf(m_demog, "stars_z")` after adjusting for gender, age, year of study and specific learning differences. Adding maths and trait anxiety ($N=$ `r nobs(m_anx)`) shrinks it to `r cf(m_anx, "stars_z")`, while R-MARS (`r cf(m_anx, "rmars_z")`) and STICSA (`r cf(m_anx, "sticsa_z")`) show no association of their own. So the link appears specific to statistics anxiety, although STARS and maths anxiety correlate `r fmt(cor(anx$stars_score, anx$rmars_score))`, which limits how sharply they can be separated.
+
+## 3.6 How much do our analytic choices matter?
+
+Defensible analytic choices can change results (Silberzahn et al., 2018), and choosing them after seeing data opens a "garden of forking paths" (Gelman & Loken, 2013). Rather than vary one choice at a time, we cross the five choices on which reasonable analyses of these data most plausibly differ, a *multiverse* (Steegen et al., 2016), shown as a *specification curve* (Simonsohn et al., 2020). Each analysis reuses `run_meta()` on the data selected by the first two choices.
+
+```{r spec-grid}
+spec_grid <- expand_grid(excl = c("None", "Workshop rule", "All six checks"),
+                         scale = c("All grades", "In-scale only"),
+                         measure = c("STARS", "STARS (missing items ignored)", "R-MARS-S"),
+                         method = c("Pearson", "Spearman"), min_n = c(5, 10, 30))
+xs <- c("STARS" = "stars_score", "STARS (missing items ignored)" = "stars_narm",
+        "R-MARS-S" = "rmarss_score")
+B <- 1000   # permutations, used below
+```
+
+```{r multiverse}
+spec_data <- function(dat, excl, scale) {
+  if (excl != "None") dat <- filter(dat, amnesty_ok, anxiety_checks_ok)
+  if (excl == "All six checks") dat <- filter(dat, later_checks_ok)
+  if (scale == "In-scale only") filter(dat, in_scale) else dat }
+mverse <- spec_grid %>%
+  mutate(res = pmap(list(excl, scale, measure, method, min_n), \(e, s, m, me, n)
+           run_meta(spec_data(step2, e, s), x = xs[[m]], method = tolower(me),
+                    min_n = n)$summary)) %>%
+  unnest(res) %>%
+  mutate(headline = excl == "Workshop rule" & scale == "All grades" & measure == "STARS" &
+                    method == "Pearson" & min_n == 10)
+stopifnot(sum(mverse$headline) == 1, all.equal(mverse$d[mverse$headline], S$d),
+          all(mverse$d_hi < 0))
+```
+
+```{r spec-curve, echo=FALSE, fig.height=2.6, fig.cap="Specification curve: all analyses in the multiverse sorted by $d$, with 95\\% CIs (grey) and our headline in red; dashed line: median. Lower panel: the choices behind each analysis."}
+sc <- mverse %>% arrange(d) %>% mutate(rank = row_number())
+p1 <- ggplot(sc, aes(rank, d)) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_hline(yintercept = median(sc$d), linetype = "dashed", linewidth = 0.3) +
+  geom_linerange(aes(ymin = d_lo, ymax = d_hi), colour = "grey75", linewidth = 0.3) +
+  geom_point(aes(colour = headline, size = headline)) +
+  scale_colour_manual(values = c("FALSE" = "grey20", "TRUE" = "firebrick"), guide = "none") +
+  scale_size_manual(values = c("FALSE" = 0.5, "TRUE" = 1.8), guide = "none") +
+  labs(x = NULL, y = "Cohen's d") + theme(axis.text.x = element_blank())
+dash <- sc %>% transmute(rank, headline, `Exclusions` = str_remove(excl, " rule| checks"),
+                         `Grades` = str_remove(scale, " only| grades"),
+                         `Anxiety` = recode(measure, "STARS (missing items ignored)" = "STARS, items NA ignored"),
+                         `Correlation` = method, `Min. size` = paste(min_n)) %>%
+  pivot_longer(-c(rank, headline), names_to = "choice", values_to = "option") %>%
+  mutate(choice = factor(choice, levels = c("Exclusions", "Grades", "Anxiety", "Correlation", "Min. size")))
+p2 <- ggplot(dash, aes(rank, option, colour = headline)) + geom_point(size = 0.5, shape = 15) +
+  facet_grid(choice ~ ., scales = "free_y", space = "free_y") +
+  scale_colour_manual(values = c("FALSE" = "grey30", "TRUE" = "firebrick"), guide = "none") +
+  labs(x = "Analyses, ranked by d", y = NULL) +
+  theme(strip.text.y = element_text(angle = 0, size = 6), axis.text.y = element_text(size = 5.5),
+        panel.grid = element_blank(), axis.text.x = element_blank(), panel.spacing.y = unit(1, "pt"))
+p1 / p2 + plot_layout(heights = c(1, 1.7))
+```
+
+```{r spec-summary, echo=FALSE}
+hl_rank <- rank(mverse$d)[mverse$headline]
+by_choice <- function(v) mverse %>% summarise(m = mean(d), .by = all_of(v)) %>% deframe()
+m_excl <- by_choice("excl"); m_size <- by_choice("min_n"); m_meth <- by_choice("method")
+stopifnot(names(which.min(m_excl)) == "Workshop rule", names(which.min(m_size)) == "10")   # claims in the text
+```
+
+All `r nrow(mverse)` estimates are negative with intervals excluding zero, ranging from `r fmt(min(mverse$d))` to `r fmt(max(mverse$d))` (median `r fmt(median(mverse$d))`; Figure 2), so no combination of these choices overturns the conclusion. The curve also exposes our own path: the headline is the `r ordinal(hl_rank)` most negative of `r nrow(mverse)`, because it combines the two choices that push $d$ furthest from zero, the workshop exclusion rule (mean $d$ `r fmt(m_excl[["Workshop rule"]])` over its analyses; `r fmt(m_excl[["None"]])` with no exclusions) and the threshold of 10 students per module (`r fmt(m_size[["10"]])`; `r fmt(m_size[["5"]])` and `r fmt(m_size[["30"]])` for 5 and 30). The workshop fixed the exclusion rule before our analyses; the threshold of 10 has no external justification. We keep the headline, fixed before we built the multiverse, since switching now would be another forking path, but a typical defensible analysis gives $d\approx$ `r fmt(median(mverse$d))`: `r fmt(median(mverse$d) - S$d)` closer to zero, small next to our interval width (`r fmt(S$d_hi - S$d_lo)`).
+
+**The Spearman branch.** Spearman's $\rho$ is Pearson's formula applied to the within-module *ranks* of STARS and grade (tied grades share their average rank), so it uses only the order of grades: it is unaffected by how letter grades are spaced or by a few extreme marks. The Fisher transform still applies, but $\rho$ is noisier than $r$, so `run_meta()` replaces the variance $1/(n_j-3)$ by $(1+\rho_j^2/2)/(n_j-3)$ (Bonett & Wright, 2000); nothing else changes. Averaged over the curve, Spearman gives $d=$ `r fmt(m_meth[["Spearman"]])` against `r fmt(m_meth[["Pearson"]])` for Pearson.
+
+**Is the whole curve distinguishable from chance?** Following Simonsohn et al. (2020), we create datasets where the null holds by permuting grades *within each module* (keeping each module's size, grades and exclusion pattern), re-run all `r nrow(spec_grid)` analyses, and repeat this `r format(B, big.mark = ",")` times. For speed, `multiverse_fast()` (Appendix) computes the correlations from grouped sums and fits REML with the Hartung--Knapp interval directly; it reproduces every observed `run_meta()` result to within $10^{-4}$.
+
+```{r fast-engine, echo=FALSE}
+group_cor <- function(x, y, g) {   # per-module Pearson r from grouped sums
+  S <- rowsum(cbind(1, x, y, x^2, y^2, x * y), g)
+  n <- S[, 1]; sxy <- S[, 6] - S[, 2] * S[, 3] / n
+  list(n = n, r = sxy / sqrt((S[, 4] - S[, 2]^2 / n) * (S[, 5] - S[, 3]^2 / n)))
+}
+re_knha <- function(y, v) {        # REML tau^2 + Hartung-Knapp CI, as rma(..., method = "REML", test = "knha")
+  k <- length(y)
+  if (k < 2 || any(!is.finite(y))) return(c(k = k, r = NA, r_lo = NA, r_hi = NA))   # rma fails here too
+  nll <- function(t2) { w <- 1 / (v + t2); m <- sum(w * y) / sum(w); sum(log(v + t2)) + log(sum(w)) + sum(w * (y - m)^2) }
+  t2 <- optimize(nll, c(0, 10 * max(var(y), 1e-3)), tol = 1e-10)$minimum
+  if (nll(0) <= nll(t2)) t2 <- 0
+  w <- 1 / (v + t2); m <- sum(w * y) / sum(w); se <- sqrt(sum(w * (y - m)^2) / (k - 1) / sum(w))
+  c(k = k, r = tanh(m), r_lo = tanh(m - qt(0.975, k - 1) * se), r_hi = tanh(m + qt(0.975, k - 1) * se))
+}
+multiverse_fast <- function(base) {
+  out <- list()
+  for (e in unique(spec_grid$excl)) for (s in unique(spec_grid$scale)) {
+    d0 <- spec_data(base, e, s)
+    for (ms in names(xs)) {
+      d1 <- d0[!is.na(d0[[xs[[ms]]]]), ]; g <- d1$module
+      for (me in c("Pearson", "Spearman")) {
+        x <- d1[[xs[[ms]]]]; y <- d1$grade_num
+        if (me == "Spearman") { x <- ave(x, g, FUN = rank); y <- ave(y, g, FUN = rank) }
+        gc <- group_cor(x, y, g)
+        for (mn in c(5, 10, 30)) {
+          keep <- gc$n >= mn & is.finite(gc$r); n <- gc$n[keep]; r <- gc$r[keep]
+          v <- if (me == "Spearman") (1 + r^2 / 2) / (n - 3) else 1 / (n - 3)
+          out[[length(out) + 1]] <- c(re_knha(atanh(r), v), N = sum(n))
+        }
+      }
+    }
+  }
+  bind_cols(spec_grid, as_tibble(do.call(rbind, out)))   # same row order as expand_grid(spec_grid)
+}
+mv_base <- step2 %>% select(module, grade_num, in_scale, amnesty_ok, anxiety_checks_ok, later_checks_ok, all_of(unname(xs)))
+chk <- multiverse_fast(mv_base)
+stopifnot(max(abs(chk$r - mverse$r), abs(chk$r_lo - mverse$r_lo), abs(chk$r_hi - mverse$r_hi)) < 1e-4)
+```
+
+```{r permutation}
+permute_grades <- function(dat) {    # shuffle grades within each module
+  idx <- split(seq_len(nrow(dat)), dat$module)
+  i <- unsplit(lapply(idx, \(i) i[sample.int(length(i))]), dat$module)
+  mutate(dat, grade_num = grade_num[i], in_scale = in_scale[i])
+}
+null_mv  <- map(seq_len(B), \(b) multiverse_fast(permute_grades(mv_base)))
+```
+
+```{r permutation-summary, echo=FALSE}
+null_med <- map_dbl(null_mv, \(p) median(r2d(p$r), na.rm = TRUE))      # median d of the curve
+null_sig <- map_dbl(null_mv, \(p) sum(p$r_hi < 0, na.rm = TRUE))       # analyses significantly < 0
+null_hl  <- map_lgl(null_mv, \(p) with(p[mverse$headline, ], r_lo > 0 | r_hi < 0))  # headline
+```
+
+`r n_ext <- sum(null_med <= median(mverse$d)); if (n_ext == 0) "None" else n_ext` of the `r format(B, big.mark = ",")` permuted datasets gave a median $d$ as negative as the observed `r fmt(median(mverse$d))` (the most extreme gave `r fmt(min(null_med))`; permutation $p=$ `r fmt((1 + sum(null_med <= median(mverse$d))) / (B + 1), 3)`), and on average `r fmt(mean(null_sig), 1)` of the `r nrow(spec_grid)` analyses were significantly negative, against `r sum(mverse$d_hi < 0)` in the real data. **Does our 95% interval mean what it says?** In every permuted dataset the true association is zero, so a correctly calibrated 95% interval should *contain* zero in about 95% of them, and wrongly exclude it (a false positive) in about 5%. The headline interval contained zero in `r fmt(100 * (1 - mean(null_hl, na.rm = TRUE)), 1)`% of the `r sum(!is.na(null_hl))` null datasets, a false-positive rate of `r fmt(100 * mean(null_hl, na.rm = TRUE), 1)`% (Monte Carlo SE `r fmt(100 * sqrt(0.05 * 0.95 / sum(!is.na(null_hl))), 1)` points), as it should. This checks the no-association case only, not coverage when an association exists.
+
+```{r sensitivity, echo=FALSE, fig.height=2.3, fig.cap="Choices outside the multiverse: pooled $d$ with 95\\% CI under other models, samples and STARS subscales (N in brackets). Dashed line: headline."}
+as_row <- function(s) tibble(k = s$k, N = s$N, d = s$d, d_lo = s$d_lo, d_hi = s$d_hi)
+nm <- \(dat, ...) as_row(run_meta(dat, ...)$summary)
+ct <- cor.test(analysis_data$stars_z, analysis_data$grade_z)
+w_lm <- d_lmer(m_main); w_ct <- r2d(c(ct$estimate, ct$conf.int))
+sens <- bind_rows(
+  tibble(Group = "Headline", Analysis = "Random-effects meta-analysis (REML, Hartung-Knapp)", as_row(S)),
+  tibble(Group = "Model", Analysis = "Modules nested in universities (rma.mv)",
+         k = S$k, N = S$N, d = d_mv[["est"]], d_lo = d_mv[["lo"]], d_hi = d_mv[["hi"]]),
+  tibble(Group = "Model", Analysis = "Multilevel model, random slope by university (Wald CI)",
+         k = S$k, N = S$N, d = w_lm[[1]], d_lo = w_lm[[2]], d_hi = w_lm[[3]]),
+  tibble(Group = "Model", Analysis = "One correlation of within-module z-scores, clustering ignored",
+         k = S$k, N = S$N, d = w_ct[[1]], d_lo = w_ct[[2]], d_hi = w_ct[[3]]),
+  tibble(Group = "Sample", Analysis = "Keep the Southampton module (grades almost all 65)",
+         nm(filter(step2_all, amnesty_ok, anxiety_checks_ok, !is.na(stars_score)))),
+  tibble(Group = "Sample", Analysis = "Only universities that ran the embedded checks",
+         nm(filter(step5, !university %in% c("Hasan Kalyoncu University", "MEF University")))),
+  tibble(Group = "Sample", Analysis = "Psychology, education, social science students",
+         nm(filter(step5, degree_major %in% c("Psychology", "Education", "Social Sciences")))),
+  tibble(Group = "Sample", Analysis = "1st and 2nd year students", nm(filter(step5, degree_year %in% c("1st Year", "2nd Year")))),
+  tibble(Group = "STARS subscale", Analysis = "Test and class anxiety (8 items)", nm(step5, x = "stars_test")),
+  tibble(Group = "STARS subscale", Analysis = "Interpretation anxiety (11 items)", nm(step5, x = "stars_interp")),
+  tibble(Group = "STARS subscale", Analysis = "Fear of asking for help (4 items)", nm(step5, x = "stars_help")))
+stopifnot(all(sens$d < 0), all(sens$d_hi < 0))
+loo_d <- map_dbl(unique(step5$university), \(u) run_meta(filter(step5, university != u))$summary$d)
+sens %>% mutate(lab = factor(paste0(Analysis, " (", N, ")"), levels = rev(paste0(Analysis, " (", N, ")"))),
+                Group = factor(Group, levels = unique(Group))) %>%
+  ggplot(aes(d, lab)) +
+  geom_vline(xintercept = 0, colour = "grey50") +
+  geom_vline(xintercept = S$d, colour = "firebrick", linetype = "dashed", linewidth = 0.3) +
+  geom_pointrange(aes(xmin = d_lo, xmax = d_hi), size = 0.15, linewidth = 0.4) +
+  facet_grid(Group ~ ., scales = "free_y", space = "free_y") +
+  labs(x = "Cohen's d", y = NULL) +
+  theme(strip.text.y = element_text(angle = 0, size = 6.5), axis.text.y = element_text(size = 6.5))
+```
+
+All agree (Figure 3), and dropping any one university keeps $d$ within [`r fmt(min(loo_d))`, `r fmt(max(loo_d))`].
+
+**Is the relationship a straight line?** If moderate anxiety helped and only high anxiety hurt, we would see an inverted U. Adding a squared STARS term to the multilevel model of Section 3.5 gives a coefficient of `r cf(m_quad, "I(stars_z^2)")`, and the mean within-module grade $z$-score falls from `r sprintf("%+.2f", fifths[1])` in the least anxious fifth of students to `r sprintf("%+.2f", fifths[5])` in the most anxious, through `r paste(sprintf("%+.2f", fifths[2:4]), collapse = ", ")`. There is no sign of a benefit from moderate anxiety; a straight line describes the data well, with perhaps a slightly steeper fall for the most anxious students.
+
+## 3.7 Interpretation and limitations
+
+```{r meaning, echo=FALSE}
+pct_sd <- step5 %>% filter(!university %in% names(letter_maps), grade_high == "100") %>%
+  summarise(s = sd(grade_num), .by = module) %>% pull(s) %>% median(na.rm = TRUE)
+```
+
+Students with more statistics anxiety tended to obtain lower grades than their classmates. The association is consistent across universities, models, samples and `r nrow(spec_grid)` combinations of analytic choices, but modest: one SD more anxiety goes with grades about `r fmt(abs(S$r))` SD lower, about `r fmt(100 * S$r^2, 0)`% of within-module grade variance. In the 0--100 modules the median within-module grade SD is `r fmt(pct_sd, 1)` points, so a student one SD more anxious (about `r fmt(sd(analysis_data$stars_score), 0)` STARS points) is expected to score roughly `r fmt(abs(S$r) * pct_sd, 1)` percentage points lower, small next to the spread of grades in a class.
+
+**What does $d=$ `r fmt(S$d)` compare to?** Cohen's (1988) labels would call it small-to-medium (0.2 small, 0.5 medium), but such labels say little in education. In terms of overlap (Cohen's $U_3$), if two equal-sized groups differed by $|d|=$ `r fmt(abs(S$d))`, the average student in the less anxious group would outscore $\Phi(`r fmt(abs(S$d))`)\approx$ `r fmt(100 * pnorm(abs(S$d)), 0)`% of the more anxious group, against 50% if anxiety made no difference. Put another way, take one student at random from each group: their score difference is $N(|d|\sigma, 2\sigma^2)$ for a common grade SD $\sigma$, so the less anxious student scores higher with probability $\Phi(|d|/\sqrt2)\approx$ `r fmt(100 * pnorm(abs(S$d) / sqrt(2)), 0)`% rather than 50%: a real but modest edge. Table 5 places it beside other relationships, converting every correlation to $d$ in the same way.
+
+```{r benchmarks, echo=FALSE}
+bench <- tribble(
+  ~Relationship, ~r, ~d, ~Source,
+  "STARS and module grade, within module", S$r, S$d, "This report (Section 3.4)",
+  "Prior maths grade and module grade, within module", p_yz[1], NA, "This report (Section 3.5)",
+  "Test anxiety and university GPA", -0.24, NA, "Richardson et al. (2012)",
+  "SAT score and later college GPA", 0.20, NA, "Meyer et al. (2001)",
+  "High-school GPA and university GPA", 0.40, NA, "Richardson et al. (2012)",
+  "Height and weight, US adults", 0.44, NA, "Meyer et al. (2001)",
+  "One school year of maths progress, US grade 9 to 10", NA, 0.25, "Hill et al. (2008)",
+  "Median effect of an education RCT", NA, 0.10, "Kraft (2020)") %>%
+  mutate(d = coalesce(d, r2d(r)), r = if_else(is.na(r), "--", fmt(r)), d = fmt(d))
+tab(bench, "Benchmarks: correlations converted to d with the formula of Section 3.4; the last two rows are differences in means.")
+```
+
+As a correlation, ours is a little weaker than the meta-analytic link between test anxiety and university GPA, about as strong as SAT scores' prediction of college grades, and weaker than prior attainment in our own data or height and weight. As a $d$ it looks large next to the last two rows (about one and a half years of secondary-school maths progress; Kraft, 2020, calls any $|d|\ge 0.20$ "large"), but those are mean differences produced by time or an intervention, whereas ours is a rescaled correlation between students at one moment: it does *not* mean anxiety costs a year and a half of learning. Simpson (2017) adds that standardised effect sizes reflect design as much as importance; noisy single-module grades attenuate the correlation, so the true relationship could be stronger.
+
+* **Association, not effect.** Anxiety was measured once, during the module, so struggling students may *become* anxious. Prior maths grades shrink $d$ only to about `r fmt(r2d(adj[1]))`, and demographics, maths and trait anxiety do not explain it, but residual confounding (mismeasured or unmeasured attainment, motivation, study habits) remains, so $d$ is not what reducing anxiety would achieve.
+* **Selection and generalisability.** Only `r n_distinct(has_grade$university)` of `r n_distinct(smarvus_raw$university)` universities supplied grades, and students who completed every item, passed the checks and consented to grade linkage may differ from the rest in an unknown direction. Most are psychology students, who typically take statistics compulsorily; results may not transfer to students who chose a quantitative degree.
+* **Measurement.** Letter grades are band midpoints, the scales were administered in several languages, and modules assess different things (exams, coursework), so $d$ pools somewhat different outcomes; the design says nothing about differences *between* universities.
+* **Researcher degrees of freedom.** We fixed the headline after trial runs (and the Southampton rule after feedback, though it barely matters); the multiverse shows it is a slightly favourable path, and it holds only choices we thought of (module as unit, letter-grade coding and covariate sets are not varied). A pre-registered plan, or choosing on half the data and confirming on the other, would remove this; with the data already seen, showing all reasonable paths and testing them jointly is the most we can do.
+
+**Conclusion.** Statistics anxiety has a reliable but modest negative association with attainment in a statistics module, $d=$ `r fmt(S$d)` (95% CI `r fmt(S$d_lo)` to `r fmt(S$d_hi)`), $N=$ `r S$N`. A typical defensible analysis gives about `r fmt(median(mverse$d))`, and adjusting for prior maths grades gives about `r fmt(r2d(adj[1]))`. These data cannot show whether the relationship is causal.
+
+\Needspace{12\baselineskip}
+
+# References {-}
+
+<div style="font-size: 10px">
+\scriptsize
+\bmc
+
+Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23--28. https://doi.org/10.1007/BF02294183
+
+Borenstein, M., Hedges, L. V., Higgins, J. P. T., & Rothstein, H. R. (2009). Converting among effect sizes. In *Introduction to meta-analysis* (pp. 45--49). Wiley. https://doi.org/10.1002/9780470743386.ch7
+
+Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum Associates.
+
+Cronbach, L. J. (1951). Coefficient alpha and the internal structure of tests. *Psychometrika, 16*(3), 297--334. https://doi.org/10.1007/BF02310555
+
+Cruise, R. J., Cash, R. W., & Bolton, D. L. (1985). Development and validation of an instrument to measure statistical anxiety. In *American Statistical Association 1985 Proceedings of the Section on Statistical Education* (pp. 92--97). American Statistical Association.
+
+Gelman, A., & Loken, E. (2013). *The garden of forking paths: Why multiple comparisons can be a problem, even when there is no "fishing expedition" or "p-hacking" and the research hypothesis was posited ahead of time*. https://sites.stat.columbia.edu/gelman/research/unpublished/p_hacking.pdf
+
+Hanna, D., Shevlin, M., & Dempster, M. (2008). The structure of the Statistics Anxiety Rating Scale: A confirmatory factor analysis using UK psychology students. *Personality and Individual Differences, 45*(1), 68--74.
+
+Harrer, M., Cuijpers, P., Furukawa, T. A., & Ebert, D. D. (2021). *Doing meta-analysis with R: A hands-on guide* (1st ed.). Chapman & Hall/CRC Press. https://bookdown.org/MathiasHarrer/Doing_Meta_Analysis_in_R/
+
+Hartung, J., & Knapp, G. (2001). On tests of the overall treatment effect in meta-analysis with normally distributed responses. *Statistics in Medicine, 20*(12), 1771--1782. https://doi.org/10.1002/sim.791
+
+Hill, C. J., Bloom, H. S., Black, A. R., & Lipsey, M. W. (2008). Empirical benchmarks for interpreting effect sizes in research. *Child Development Perspectives, 2*(3), 172--177. https://doi.org/10.1111/j.1750-8606.2008.00061.x
+
+Kraft, M. A. (2020). Interpreting effect sizes of education interventions. *Educational Researcher, 49*(4), 241--253. https://doi.org/10.3102/0013189X20912798
+
+Meyer, G. J., Finn, S. E., Eyde, L. D., Kay, G. G., Moreland, K. L., Dies, R. R., Eisman, E. J., Kubiszyn, T. W., & Reed, G. M. (2001). Psychological testing and psychological assessment: A review of evidence and issues. *American Psychologist, 56*(2), 128--165. https://doi.org/10.1037/0003-066X.56.2.128
+
+Novick, M. R., & Lewis, C. (1967). Coefficient alpha and the reliability of composite measurements. *Psychometrika, 32*(1), 1--13. https://doi.org/10.1007/BF02289400
+
+Ofqual. (2025). *GCSE 9 to 1 grade scale explained*. GOV.UK. https://www.gov.uk/government/publications/gcse-9-to-1-grade-scale-explained/gcse-9-to-1-grade-scale-explained
+
+Richardson, M., Abraham, C., & Bond, R. (2012). Psychological correlates of university students' academic performance: A systematic review and meta-analysis. *Psychological Bulletin, 138*(2), 353--387. https://doi.org/10.1037/a0026838
+
+Silberzahn, R., Uhlmann, E. L., Martin, D. P., Anselmi, P., Aust, F., Awtrey, E., Bahník, Š., Bai, F., Bannard, C., Bonnier, E., Carlsson, R., Cheung, F., Christensen, G., Clay, R., Craig, M. A., Dalla Rosa, A., Dam, L., Evans, M. H., Flores Cervantes, I., ... Nosek, B. A. (2018). Many analysts, one data set: Making transparent how variations in analytic choices affect results. *Advances in Methods and Practices in Psychological Science, 1*(3), 337--356. https://doi.org/10.1177/2515245917747646
+
+Simonsohn, U., Simmons, J. P., & Nelson, L. D. (2020). Specification curve analysis. *Nature Human Behaviour, 4*(11), 1208--1214. https://doi.org/10.1038/s41562-020-0912-z
+
+Simpson, A. (2017). The misdirection of public policy: Comparing and combining standardised effect sizes. *Journal of Education Policy, 32*(4), 450--466. https://doi.org/10.1080/02680939.2017.1280183
+
+Spearman, C. (1904). The proof and measurement of association between two things. *The American Journal of Psychology, 15*(1), 72--101. https://doi.org/10.2307/1412159
+
+Steegen, S., Tuerlinckx, F., Gelman, A., & Vanpaemel, W. (2016). Increasing transparency through a multiverse analysis. *Perspectives on Psychological Science, 11*(5), 702--712. https://doi.org/10.1177/1745691616658637
+
+Terry, J., Ross, R. M., Nagy, T., Salgado, M., Garrido-Vásquez, P., Sarfo, J. O., Cooper, S., Buttner, A. C., Lima, T. J. S., Öztürk, İ., Akay, N., Santos, F. H., Artemenko, C., Copping, L. T., Elsherif, M. M., Milovanović, I., Cribbie, R. A., Drushlyak, M. G., Swainston, K., ... Field, A. P. (2023). Data from an International Multi-Centre Study of Statistics and Mathematics Anxieties and Related Variables in University Students (the SMARVUS Dataset). *Journal of Open Psychology Data, 11*(1), 8. https://doi.org/10.5334/jopd.80
+
+Viechtbauer, W. (2010). Conducting meta-analyses in R with the metafor package. *Journal of Statistical Software, 36*(3), 1--48. https://doi.org/10.18637/jss.v036.i03
+
+\emc
+</div>
+
+\normalsize
+
+# Appendix: R code {-}
+
+All code used in the report, in the order it runs. The `.Rmd` file knits end to end and reproduces every number, table and figure.
+
+\scriptsize
+
+```{r appendix-code, results="asis"}
+where <- c("load-data" = "3.2", "grade-table" = "3.2, Table 1", "reliability" = "3.2, Table 2", "convert-grades" = "3.2", "score-scales" = "3.2",
+           "exclusions" = "3.3", "standardise" = "3.3", "flow" = "3.3, Table 3", "meta-fun" = "3.4", "main-meta" = "3.4",
+           "main-table" = "3.4, Table 4", "forest" = "3.4, Figure 1", "crosschecks" = "3.4",
+           "prior-parse" = "3.5", "prior-adjust" = "3.5", "prior-aux" = "3.5", "adjusted-models" = "3.5",
+           "spec-grid" = "3.6", "multiverse" = "3.6", "spec-curve" = "3.6, Figure 2", "spec-summary" = "3.6",
+           "fast-engine" = "3.6", "permutation" = "3.6", "permutation-summary" = "3.6",
+           "sensitivity" = "3.6, Figure 3", "meaning" = "3.7", "benchmarks" = "3.7, Table 5",
+           "setup" = "set-up", "summary-text" = "Section 2")
+for (l in setdiff(knitr::all_labels(), c("precompute", "appendix-code"))) {
+  sec <- if (l %in% names(where)) paste0(" (Section ", where[[l]], ")") else ""
+  if (sec == " (Section set-up)") sec <- " (set-up)"
+  cat("\n\n**`", l, "`**", sec, "\n\n```r\n", paste(knitr::knit_code$get(l), collapse = "\n"), "\n```\n", sep = "")
+}
+```
