@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025) (preloaded format=pdflatex 2026.12.1)  1 DEC 2026 17:09
+This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025) (preloaded format=pdflatex 2026.12.1)  1 DEC 2026 17:32
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -573,67 +573,74 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 (Font)              <7> on input line 130.
 LaTeX Font Info:    External font `lmex10' loaded for size
 (Font)              <5> on input line 130.
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 171.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 147.
 (c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 176.
-(c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
-File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
+LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10> not available
+(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 148.
+LaTeX Font Info:    Trying to load font information for TS1+lmtt on input line 152.
+(c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/tex/latex/lm/ts1lmtt.fd
+File: ts1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 ) [1
 
-{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}]
-LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 212.
+{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 236.
+(c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/tex/latex/lm/ts1lmr.fd
+File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
+)
+Underfull \vbox (badness 10000) detected at line 280
+ []
 
-Overfull \hbox (18.22667pt too wide) in paragraph at lines 253--264
+[2{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}]
+LaTeX Font Info:    External font `lmex10' loaded for size
+(Font)              <9> on input line 286.
+
+Overfull \hbox (18.22667pt too wide) in paragraph at lines 350--361
  [][] 
  []
 
-[2{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}]
-<A2_report_files/figure-latex/forest-1.pdf, id=40, 469.755pt x 259.97125pt>
+[3{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}{c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}] [4] [5] [6]
+<A2_report_files/figure-latex/forest-1.pdf, id=67, 469.755pt x 259.97125pt>
 File: A2_report_files/figure-latex/forest-1.pdf Graphic file (type pdf)
 <use A2_report_files/figure-latex/forest-1.pdf>
-Package pdftex.def Info: A2_report_files/figure-latex/forest-1.pdf  used on input line 338.
+Package pdftex.def Info: A2_report_files/figure-latex/forest-1.pdf  used on input line 610.
 (pdftex.def)             Requested size: 469.75386pt x 259.97061pt.
-[3]
-<A2_report_files/figure-latex/spec-curve-1.pdf, id=53, 469.755pt x 187.70125pt>
+[7 <./A2_report_files/figure-latex/forest-1.pdf>] [8] [9]
+<A2_report_files/figure-latex/spec-curve-1.pdf, id=89, 469.755pt x 187.70125pt>
 File: A2_report_files/figure-latex/spec-curve-1.pdf Graphic file (type pdf)
 <use A2_report_files/figure-latex/spec-curve-1.pdf>
-Package pdftex.def Info: A2_report_files/figure-latex/spec-curve-1.pdf  used on input line 426.
+Package pdftex.def Info: A2_report_files/figure-latex/spec-curve-1.pdf  used on input line 835.
 (pdftex.def)             Requested size: 469.75386pt x 187.70079pt.
-[4 <./A2_report_files/figure-latex/forest-1.pdf>]
-<A2_report_files/figure-latex/sensitivity-1.pdf, id=65, 469.755pt x 165.61874pt>
+[10 <./A2_report_files/figure-latex/spec-curve-1.pdf>]
+Underfull \vbox (badness 10000) detected at line 992
+ []
+
+[11]
+<A2_report_files/figure-latex/sensitivity-1.pdf, id=104, 469.755pt x 165.61874pt>
 File: A2_report_files/figure-latex/sensitivity-1.pdf Graphic file (type pdf)
 <use A2_report_files/figure-latex/sensitivity-1.pdf>
-Package pdftex.def Info: A2_report_files/figure-latex/sensitivity-1.pdf  used on input line 479.
+Package pdftex.def Info: A2_report_files/figure-latex/sensitivity-1.pdf  used on input line 996.
 (pdftex.def)             Requested size: 469.75386pt x 165.61833pt.
-[5 <./A2_report_files/figure-latex/spec-curve-1.pdf> <./A2_report_files/figure-latex/sensitivity-1.pdf>] [6]
-LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <7> not available
-(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 724.
-[7]
-LaTeX Font Info:    Trying to load font information for TS1+lmtt on input line 762.
-(c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/tex/latex/lm/ts1lmtt.fd
-File: ts1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
-) [8] [9] [10] [11] [12] [13] (./A2_report.aux)
+[12 <./A2_report_files/figure-latex/sensitivity-1.pdf>] [13] [14] (./A2_report.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
  ) 
 Here is how much of TeX's memory you used:
- 14287 strings out of 469453
- 227177 string characters out of 5466065
- 712781 words of memory out of 5000000
- 42426 multiletter control sequences out of 15000+600000
- 712915 words of font info for 229 fonts, out of 8000000 for 9000
+ 14275 strings out of 469453
+ 227030 string characters out of 5466065
+ 711825 words of memory out of 5000000
+ 42420 multiletter control sequences out of 15000+600000
+ 709415 words of font info for 225 fonts, out of 8000000 for 9000
  36 hyphenation exceptions out of 8191
- 83i,11n,93p,1006b,537s stack positions out of 10000i,1000n,20000p,200000b,200000s
-<c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi5.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy5.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtk10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt8.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtti10.pfb>
-Output written on A2_report.pdf (13 pages, 532472 bytes).
+ 83i,11n,93p,1006b,532s stack positions out of 10000i,1000n,20000p,200000b,200000s
+<c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx12.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi5.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr12.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr17.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy5.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy7.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtk10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb><c:/Users/88420/AppData/Roaming/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtti10.pfb>
+Output written on A2_report.pdf (14 pages, 506863 bytes).
 PDF statistics:
- 311 PDF objects out of 1000 (max. 8388607)
- 237 compressed objects within 3 object streams
+ 306 PDF objects out of 1000 (max. 8388607)
+ 233 compressed objects within 3 object streams
  34 named destinations out of 1000 (max. 500000)
- 43120 words of extra memory for PDF output out of 51595 (max. 10000000)
+ 41064 words of extra memory for PDF output out of 42996 (max. 10000000)
 
