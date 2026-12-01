@@ -4,6 +4,7 @@ author: "Group 7: Andreas Ioannou, Ioannis Alexandrides, Zacharias Onyejiaka, So
 output:
   pdf_document:
     fig_crop: false
+    pandoc_args: ['--listings']
     number_sections: false
   html_document:
     number_sections: false
@@ -14,7 +15,7 @@ header-includes:
   - \usepackage{float}
   - \usepackage{multicol}
   - \usepackage{needspace}
-  - \IfFileExists{fvextra.sty}{\usepackage{fvextra}\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}}{}
+  - \lstset{keywordstyle=\color{blue!65!black},stringstyle=\color{green!40!black},commentstyle=\color{orange!50!black}\itshape,backgroundcolor=\color{black!4},breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,basicstyle=\ttfamily\footnotesize}
   - \IfFileExists{xurl.sty}{\usepackage{xurl}}{}
   - \newcommand{\bmc}{\begin{multicols}{2}}
   - \newcommand{\emc}{\end{multicols}}
@@ -82,7 +83,7 @@ SMARVUS is observational, so we estimate an *association*, not a causal effect (
 
 ## 3.2 Data and measures
 
-SMARVUS (Terry et al., 2023; <https://osf.io/mhg94/>) has `r format(nrow(smarvus_raw), big.mark = ",")` students from `r n_distinct(smarvus_raw$university)` universities. We used the file `r basename(smarvus_file)`, with R `r paste(R.version$major, R.version$minor, sep = ".")`, metafor `r as.character(packageVersion("metafor"))` and lme4 `r as.character(packageVersion("lme4"))`. All R code is printed in the Appendix, in the order it runs; the `.Rmd` reproduces every number in the report.
+SMARVUS (Terry et al., 2023; <https://osf.io/mhg94/>) has `r format(nrow(smarvus_raw), big.mark = ",")` students from `r n_distinct(smarvus_raw$university)` universities. We used the file `r basename(smarvus_file)`, with R `r paste(R.version$major, R.version$minor, sep = ".")`, metafor `r as.character(packageVersion("metafor"))` and lme4 `r as.character(packageVersion("lme4"))`. The R code appears alongside the analysis; the `.Rmd` reproduces every number in the report.
 
 ```{r show-setup-code, ref.label="setup", echo=TRUE, eval=FALSE}
 ```
@@ -467,7 +468,7 @@ All `r nrow(mverse)` estimates are negative with intervals excluding zero, rangi
 
 **The Spearman branch.** Spearman's $\rho$ is Pearson's formula applied to the within-module *ranks* of STARS and grade (tied grades share their average rank), so it uses only the order of grades: it is unaffected by how letter grades are spaced or by a few extreme marks. The Fisher transform still applies, but $\rho$ is noisier than $r$, so `run_meta()` replaces the variance $1/(n_j-3)$ by $(1+\rho_j^2/2)/(n_j-3)$ (Bonett & Wright, 2000); nothing else changes. Averaged over the curve, Spearman gives $d=$ `r fmt(m_meth[["Spearman"]])` against `r fmt(m_meth[["Pearson"]])` for Pearson.
 
-**Is the whole curve distinguishable from chance?** Following Simonsohn et al. (2020), we create datasets where the null holds by permuting grades *within each module* (keeping each module's size, grades and exclusion pattern), re-run all `r nrow(spec_grid)` analyses, and repeat this `r format(B, big.mark = ",")` times. For speed, `multiverse_fast()` (Appendix) computes the correlations from grouped sums and fits REML with the Hartung--Knapp interval directly; it reproduces every observed `run_meta()` result to within $10^{-4}$.
+**Is the whole curve distinguishable from chance?** Following Simonsohn et al. (2020), we create datasets where the null holds by permuting grades *within each module* (keeping each module's size, grades and exclusion pattern), re-run all `r nrow(spec_grid)` analyses, and repeat this `r format(B, big.mark = ",")` times. For speed, `multiverse_fast()` (shown below) computes the correlations from grouped sums and fits REML with the Hartung--Knapp interval directly; it reproduces every observed `run_meta()` result to within $10^{-4}$.
 
 ```{r fast-engine, echo=TRUE}
 group_cor <- function(x, y, g) {   # per-module Pearson r from grouped sums
