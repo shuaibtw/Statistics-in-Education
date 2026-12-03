@@ -21,7 +21,7 @@ header-includes:
   - \newcommand{\emc}{\end{multicols}}
 ---
 
-```{r setup, include=FALSE}
+```{r setup, include=FALSE, echo=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, comment = "#>",
                       fig.width = 6.5, fig.height = 3, dpi = 110)
 if (knitr::is_latex_output()) knitr::opts_chunk$set(size = "scriptsize")
@@ -51,7 +51,7 @@ set.seed(10108)
 # Runs the analysis code from Section 3 first, so every number in Sections 1 and 2 comes from the code.
 ```
 
-```{r summary-text, include=FALSE}
+```{r summary-text, include=FALSE, echo=FALSE}
 S <- main$summary
 summary_text <- paste0(
   "We used official statistics-module grades (", n_distinct(has_grade$university),
@@ -120,7 +120,7 @@ has_grade %>%
   tab("Grading scales among universities with official grades.")
 ```
 
-**Is STARS reliable?** We measure this by Cronbach's (1951) $\alpha$, not covered in the course. For a total $X=\sum_{i=1}^k X_i$ of $k$ items,
+**Is STARS reliable?** We measure this by Cronbach's $\alpha$. For a total $X=\sum_{i=1}^k X_i$ of $k$ items,
 $$\alpha=\frac{k}{k-1}\left(1-\frac{\sum_i \operatorname{Var}(X_i)}{\operatorname{Var}(X)}\right),\qquad \operatorname{Var}(X)=\sum_i \operatorname{Var}(X_i)+\sum_{i\neq j}\operatorname{Cov}(X_i,X_j).$$
 *Intuition:* if the items were unrelated noise, the covariances would vanish and $\alpha=0$; the more the items rise and fall together (all tracking the same anxiety), the larger the covariance share of $\operatorname{Var}(X)$ and the closer $\alpha$ is to 1. *Formally*, under classical test theory with uncorrelated item errors, $\alpha$ is a lower bound on the reliability $\rho_{XX'}$, the share of $\operatorname{Var}(X)$ that is true-score variance (Novick & Lewis, 1967). On our analysis sample $\alpha=$ `r fmt(alpha)` for STARS (Table 2), so at least about `r fmt(100 * alpha, 0)`% of the variation in STARS totals reflects real differences between students. The item diagnostics back this up: every STARS item correlates at least `r fmt(rel$min_ir[1])` with the total of the others, deleting any one item never raises $\alpha$ above `r fmt(rel$max_aid[1])`, and each subscale is reliable on its own (`r fmt(min(rel$alpha[2:4]))`--`r fmt(max(rel$alpha[2:4]))`). This matters because measurement error attenuates correlations, $r_{\text{obs}}=r_{\text{true}}\sqrt{\rho_{XX'}\rho_{YY'}}$ (Spearman, 1904): STARS can shrink our correlation by a factor of at most $\sqrt{`r fmt(alpha)`}\approx$ `r fmt(sqrt(alpha))`, so any real attenuation comes from the grades. A very high $\alpha$ can also come from many items or near-duplicate items, but the mean inter-item correlation is a moderate `r fmt(rel$mean_r[1])`: the items agree without repeating each other.
 
@@ -526,7 +526,7 @@ null_sig <- map_dbl(null_mv, \(p) sum(p$r_hi < 0, na.rm = TRUE))       # analyse
 null_hl  <- map_lgl(null_mv, \(p) with(p[mverse$headline, ], r_lo > 0 | r_hi < 0))  # headline
 ```
 
-`r n_ext <- sum(null_med <= median(mverse$d)); if (n_ext == 0) "None" else n_ext` of the `r format(B, big.mark = ",")` permuted datasets gave a median $d$ as negative as the observed `r fmt(median(mverse$d))` (the most extreme gave `r fmt(min(null_med))`; permutation $p=$ `r fmt((1 + sum(null_med <= median(mverse$d))) / (B + 1), 3)`), and on average `r fmt(mean(null_sig), 1)` of the `r nrow(spec_grid)` analyses were significantly negative, against `r sum(mverse$d_hi < 0)` in the real data. **Does our 95% interval mean what it says?** In every permuted dataset the true association is zero, so a correctly calibrated 95% interval should *contain* zero in about 95% of them, and wrongly exclude it (a false positive) in about 5%. The headline interval contained zero in `r fmt(100 * (1 - mean(null_hl, na.rm = TRUE)), 1)`% of the `r sum(!is.na(null_hl))` null datasets, a false-positive rate of `r fmt(100 * mean(null_hl, na.rm = TRUE), 1)`% (Monte Carlo SE `r fmt(100 * sqrt(0.05 * 0.95 / sum(!is.na(null_hl))), 1)` points), as it should. This checks the no-association case only, not coverage when an association exists.
+`r n_ext <- sum(null_med <= median(mverse$d)); if (n_ext == 0) "None" else n_ext` of the `r format(B, big.mark = ",")` permuted datasets gave a median $d$ as negative as the observed `r fmt(median(mverse$d))` (the most extreme gave `r fmt(min(null_med))`; permutation $p=$ `r fmt((1 + sum(null_med <= median(mverse$d))) / (B + 1), 3)`), and on average `r fmt(mean(null_sig), 1)` of the `r nrow(spec_grid)` analyses were significantly negative, against `r sum(mverse$d_hi < 0)` in the real data. **Does our 95% interval mean what it says?** In every permuted dataset the true association is zero, so a correctly calibrated 95% interval should *contain* zero in about 95% of them, and wrongly exclude it (a false positive) in about 5%. The headline interval contained zero in `r fmt(100 * (1 - mean(null_hl, na.rm = TRUE)), 1)`% of the `r sum(!is.na(null_hl))` null datasets, a false-positive rate of `r fmt(100 * mean(null_hl, na.rm = TRUE), 1)`% (Monte Carlo SE `r fmt(100 * sqrt(0.05 * 0.95 / sum(!is.na(null_hl))), 1)` points), close to the nominal 5%. This checks the no-association case only, not coverage when an association exists.
 
 ```{r sensitivity, echo=TRUE, fig.height=2.3, fig.cap="Choices outside the multiverse: pooled $d$ with 95\\% CI under other models, samples and STARS subscales (N in brackets). Dashed line: headline."}
 as_row <- function(s) tibble(k = s$k, N = s$N, d = s$d, d_lo = s$d_lo, d_hi = s$d_hi)
@@ -604,6 +604,18 @@ As a correlation, ours is a little weaker than the meta-analytic link between te
 **Conclusion.** Statistics anxiety has a reliable but modest negative association with attainment in a statistics module, $d=$ `r fmt(S$d)` (95% CI `r fmt(S$d_lo)` to `r fmt(S$d_hi)`), $N=$ `r S$N`. A typical defensible analysis gives about `r fmt(median(mverse$d))`, and adjusting for prior maths grades gives about `r fmt(r2d(adj[1]))`. These data cannot show whether the relationship is causal.
 
 \Needspace{12\baselineskip}
+
+# Generative AI Acknowledgement
+
+We acknowledge the use of generative AI tools in this assignment strictly limited to the:
+
+- debugging and improvement of our code,
+
+- suggestion of references,
+
+- improvement of our writing: enhancing clarity, structure and flow, and fixing grammar and spelling.
+
+No data were shared with generative AI tools. All analytical decisions were the group's alone.
 
 # References {-}
 
