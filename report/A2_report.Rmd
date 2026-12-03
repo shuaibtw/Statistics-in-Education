@@ -72,9 +72,6 @@ d = `r fmt(S$d)`, 95% CI [`r fmt(S$d_lo)`, `r fmt(S$d_hi)`] based on N = `r S$N`
 
 `r summary_text`
 
-```{r show-summary-text-code, ref.label="summary-text", echo=TRUE, eval=FALSE}
-```
-
 # 3. Details of the analysis
 
 ## 3.1 What we estimate, and why
@@ -84,9 +81,6 @@ SMARVUS is observational, so we estimate an *association*, not a causal effect (
 ## 3.2 Data and measures
 
 SMARVUS (Terry et al., 2023; <https://osf.io/mhg94/>) has `r format(nrow(smarvus_raw), big.mark = ",")` students from `r n_distinct(setdiff(smarvus_raw$university, "Other (unspecified)"))` universities. We used the file `r basename(smarvus_file)`, with R `r paste(R.version$major, R.version$minor, sep = ".")`, metafor `r as.character(packageVersion("metafor"))` and lme4 `r as.character(packageVersion("lme4"))`. The R code appears alongside the analysis; the `.Rmd` reproduces every number in the report.
-
-```{r show-setup-code, ref.label="setup", echo=TRUE, eval=FALSE}
-```
 
 ```{r load-data, echo=TRUE}
 smarvus_names <- c("LATEST_VERSION_smarvus_complete_130426.csv",
@@ -105,45 +99,8 @@ stopifnot(!anyDuplicated(smarvus_raw$unique_id),                       # one row
           as.matrix(smarvus_raw[paste0("Q7.1_", 1:23)]) %in% c(1:5, NA))  # STARS items coded 1-5
 ```
 
-* **Statistics anxiety:** the sum of the 23 STARS items (`Q7.1_1`--`Q7.1_23`, each 1--5); a missing item gives a missing total. **Why STARS?** SMARVUS has two statistics-anxiety scales. STARS (Cruise et al., 1985) was written for statistics students: its three anxiety subscales ask about statistics tests and classes (8 items), interpreting statistical output (11) and asking for help (4) (Terry et al., 2023). It has been validated on 650 UK psychology undergraduates (Hanna et al., 2008), the population most of our sample comes from. R-MARS-S is instead a maths-anxiety scale (R-MARS) whose 20 items were reworded to refer to statistics; it has no help-seeking facet, and one R-MARS item, "Reading a cash register receipt after your purchase", could not be translated into a statistics context, so the original maths item stands in its place (Terry et al., 2023). That item is the only one in either scale that barely fits the rest (item--rest $r=$ `r fmt(rmarss_weak)`, Table 2): it is not about statistics. We therefore take the purpose-built scale as primary and R-MARS-S as a check; the two correlate `r fmt(r_rmarss)` and give the same answer (Section 3.6).
+* **Statistics anxiety:** the sum of the 23 STARS items (`Q7.1_1`--`Q7.1_23`, each 1--5); a missing item gives a missing total. **Why STARS?** SMARVUS has two statistics-anxiety scales. STARS (Cruise et al., 1985) was written for statistics students: its three anxiety subscales ask about statistics tests and classes (8 items), interpreting statistical output (11) and asking for help (4) (Terry et al., 2023). It has been validated on 650 UK psychology undergraduates (Hanna et al., 2008), the population most of our sample comes from. R-MARS-S is instead a maths-anxiety scale (R-MARS) whose 20 items were reworded to refer to statistics; it has no help-seeking facet, and one R-MARS item, "Reading a cash register receipt after your purchase", could not be translated into a statistics context, so the original maths item stands in its place (Terry et al., 2023). That item is the only one in either scale that barely fits the rest (item--rest $r=$ `r fmt(rmarss_weak)`, Table 3): it is not about statistics. We therefore take the purpose-built scale as primary and R-MARS-S as a check; the two correlate `r fmt(r_rmarss)` and give the same answer (Section 3.6).
 * **Attainment:** the **official grade**, from university records, for the statistics module the student was taking when surveyed. Official grades exist for `r n_distinct(has_grade$university)` universities (`r nrow(has_grade)` students), on four kinds of scale (Table 1). We convert each to a number with higher meaning better: numeric strings via `parse_number()`, Vienna's reversed 1--5 grades negated, an Anglia Ruskin 0 ("no submission") set to missing, and letters mapped to the midpoint of the band stated in `grade_category_notes` (York: its 9-point grade-point scale). The `r n_two` York students with two recorded grades (e.g. `"A, A+"`) get their mean. Within a module only the order and spacing of grades matter.
-
-```{r grade-table, echo=TRUE}
-has_grade %>%
-  mutate(Type = case_when(
-    university %in% names(letter_maps) ~ "Letters (A1-F, A+-F, A-E, A-F)",
-    university == "University of Vienna" ~ "Reversed numeric (1 = best)",
-    grade_high == "100" ~ "Percentage (0-100)",
-    TRUE ~ "Other numeric (1-5, 0-10, 1-10, 0-20)")) %>%
-  summarise(Universities = n_distinct(university), Students = n(), .by = Type) %>%
-  arrange(desc(Students)) %>% rename(`Scale type` = Type) %>%
-  tab("Grading scales among universities with official grades.")
-```
-
-**Is STARS reliable?** We measure this by Cronbach's $\alpha$. For a total $X=\sum_{i=1}^k X_i$ of $k$ items,
-$$\alpha=\frac{k}{k-1}\left(1-\frac{\sum_i \operatorname{Var}(X_i)}{\operatorname{Var}(X)}\right),\qquad \operatorname{Var}(X)=\sum_i \operatorname{Var}(X_i)+\sum_{i\neq j}\operatorname{Cov}(X_i,X_j).$$
-*Intuition:* if the items were unrelated noise, the covariances would vanish and $\alpha=0$; the more the items rise and fall together (all tracking the same anxiety), the larger the covariance share of $\operatorname{Var}(X)$ and the closer $\alpha$ is to 1. *Formally*, under classical test theory with uncorrelated item errors, $\alpha$ is a lower bound on the reliability $\rho_{XX'}$, the share of $\operatorname{Var}(X)$ that is true-score variance (Novick & Lewis, 1967). On our analysis sample $\alpha=$ `r fmt(alpha)` for STARS (Table 2), so at least about `r fmt(100 * alpha, 0)`% of the variation in STARS totals reflects real differences between students. The item diagnostics back this up: every STARS item correlates at least `r fmt(rel$min_ir[1])` with the total of the others, deleting any one item never raises $\alpha$ above `r fmt(rel$max_aid[1])`, and each subscale is reliable on its own (`r fmt(min(rel$alpha[2:4]))`--`r fmt(max(rel$alpha[2:4]))`). This matters because measurement error attenuates correlations, $r_{\text{obs}}=r_{\text{true}}\sqrt{\rho_{XX'}\rho_{YY'}}$ (Spearman, 1904): STARS can shrink our correlation by a factor of at most $\sqrt{`r fmt(alpha)`}\approx$ `r fmt(sqrt(alpha))`, so any real attenuation comes from the grades. A very high $\alpha$ can also come from many items or near-duplicate items, but the mean inter-item correlation is a moderate `r fmt(rel$mean_r[1])`: the items agree without repeating each other.
-
-```{r reliability, echo=TRUE}
-cronbach <- function(m) { k <- ncol(m); k / (k - 1) * (1 - sum(apply(m, 2, var)) / var(rowSums(m))) }
-rel_row <- function(its) {          # alpha and item diagnostics on the analysis sample
-  m <- as.matrix(analysis_data[, its]); m <- m[complete.cases(m), ]; R <- cor(m)
-  item_rest <- sapply(seq_along(its), \(i) cor(m[, i], rowSums(m[, -i])))
-  tibble(Items = length(its), alpha = cronbach(m), mean_r = mean(R[upper.tri(R)]),
-         min_ir = min(item_rest), max_aid = max(sapply(seq_along(its), \(i) cronbach(m[, -i]))))
-}
-rmarss_items <- c(paste0("Q7.2_", 1:19), "Q8.2_11")
-rel <- imap_dfr(list("STARS (total)" = stars_all, "STARS: test and class anxiety" = test_items,
-                     "STARS: interpretation anxiety" = interp_items, "STARS: fear of asking for help" = help_items,
-                     "R-MARS-S" = rmarss_items), \(its, nm) bind_cols(Scale = nm, rel_row(its)))
-alpha <- rel$alpha[1]; alpha_rmarss <- rel$alpha[5]; rmarss_weak <- rel$min_ir[5]
-m_rm <- as.matrix(analysis_data[, rmarss_items]); m_rm <- m_rm[complete.cases(m_rm), ]
-weakest <- rmarss_items[which.min(sapply(seq_along(rmarss_items), \(i) cor(m_rm[, i], rowSums(m_rm[, -i]))))]
-stopifnot(weakest == "Q8.2_11", all(rel$min_ir[1:4] > 0.4))   # the untranslated cash-register item; text relies on this
-rel %>% mutate(across(alpha:max_aid, fmt)) %>%
-  tab("Reliability on the analysis sample. Item-rest r: correlation of an item with the total of the other items (smallest shown); alpha if deleted: largest alpha after removing one item.",
-      col.names = c("Scale", "Items", "Cronbach's alpha", "Mean inter-item r", "Smallest item-rest r", "Largest alpha if deleted"))
-```
 
 ```{r convert-grades, echo=TRUE}
 letter_maps <- list(
@@ -198,6 +155,18 @@ has_grade <- has_grade %>%
 r_rmarss <- cor(has_grade$stars_score, has_grade$rmarss_score, use = "complete.obs")
 ```
 
+```{r grade-table, echo=TRUE}
+has_grade %>%
+  mutate(Type = case_when(
+    university %in% names(letter_maps) ~ "Letters (A1-F, A+-F, A-E, A-F)",
+    university == "University of Vienna" ~ "Reversed numeric (1 = best)",
+    grade_high == "100" ~ "Percentage (0-100)",
+    TRUE ~ "Other numeric (1-5, 0-10, 1-10, 0-20)")) %>%
+  summarise(Universities = n_distinct(university), Students = n(), .by = Type) %>%
+  arrange(desc(Students)) %>% rename(`Scale type` = Type) %>%
+  tab("Grading scales among universities with official grades.")
+```
+
 ## 3.3 Exclusions
 
 As in the Week 8 workshop, we keep students who answered "Yes" to the attention-amnesty question and passed both attention checks in the anxiety block (`Q7.1_24 == 1`, `Q8.1_21 == 5`), since that block contains our predictor. Two universities (Hasan Kalyoncu, MEF) never administered these checks, so a check counts against a student only where it was used. On the Sussex responses these rules keep `r sum(checks$amnesty_ok & checks$anxiety_checks_ok & smarvus_raw$university == "University of Sussex")` students, matching the workshop.
@@ -244,7 +213,32 @@ tibble(Step = c("Official grade recorded", "Grade converted to a number", "South
   tab("Students remaining after each exclusion step.")
 ```
 
-The final sample of **N = `r nrow(analysis_data)`** students (Table 3) comes from `r n_distinct(analysis_data$module)` modules at `r n_distinct(analysis_data$university)` universities in `r n_distinct(analysis_data$country)` countries, `r fmt(100 * mean(analysis_data$degree_major %in% "Psychology"), 0)`% studying psychology.
+The final sample of **N = `r nrow(analysis_data)`** students (Table 2) comes from `r n_distinct(analysis_data$module)` modules at `r n_distinct(analysis_data$university)` universities in `r n_distinct(analysis_data$country)` countries, `r fmt(100 * mean(analysis_data$degree_major %in% "Psychology"), 0)`% studying psychology.
+
+**Is STARS reliable?** We measure this by Cronbach's $\alpha$. For a total $X=\sum_{i=1}^k X_i$ of $k$ items,
+$$\alpha=\frac{k}{k-1}\left(1-\frac{\sum_i \operatorname{Var}(X_i)}{\operatorname{Var}(X)}\right),\qquad \operatorname{Var}(X)=\sum_i \operatorname{Var}(X_i)+\sum_{i\neq j}\operatorname{Cov}(X_i,X_j).$$
+*Intuition:* if the items were unrelated noise, the covariances would vanish and $\alpha=0$; the more the items rise and fall together (all tracking the same anxiety), the larger the covariance share of $\operatorname{Var}(X)$ and the closer $\alpha$ is to 1. *Formally*, under classical test theory with uncorrelated item errors, $\alpha$ is a lower bound on the reliability $\rho_{XX'}$, the share of $\operatorname{Var}(X)$ that is true-score variance (Novick & Lewis, 1967). On our analysis sample $\alpha=$ `r fmt(alpha)` for STARS (Table 3), so at least about `r fmt(100 * alpha, 0)`% of the variation in STARS totals reflects real differences between students. The item diagnostics back this up: every STARS item correlates at least `r fmt(rel$min_ir[1])` with the total of the others, deleting any one item never raises $\alpha$ above `r fmt(rel$max_aid[1])`, and each subscale is reliable on its own (`r fmt(min(rel$alpha[2:4]))`--`r fmt(max(rel$alpha[2:4]))`). This matters because measurement error attenuates correlations, $r_{\text{obs}}=r_{\text{true}}\sqrt{\rho_{XX'}\rho_{YY'}}$ (Spearman, 1904): STARS can shrink our correlation by a factor of at most $\sqrt{`r fmt(alpha)`}\approx$ `r fmt(sqrt(alpha))`, so any real attenuation comes from the grades. A very high $\alpha$ can also come from many items or near-duplicate items, but the mean inter-item correlation is a moderate `r fmt(rel$mean_r[1])`: the items agree without repeating each other.
+
+```{r reliability, echo=TRUE}
+cronbach <- function(m) { k <- ncol(m); k / (k - 1) * (1 - sum(apply(m, 2, var)) / var(rowSums(m))) }
+rel_row <- function(its) {          # alpha and item diagnostics on the analysis sample
+  m <- as.matrix(analysis_data[, its]); m <- m[complete.cases(m), ]; R <- cor(m)
+  item_rest <- sapply(seq_along(its), \(i) cor(m[, i], rowSums(m[, -i])))
+  tibble(Items = length(its), alpha = cronbach(m), mean_r = mean(R[upper.tri(R)]),
+         min_ir = min(item_rest), max_aid = max(sapply(seq_along(its), \(i) cronbach(m[, -i]))))
+}
+rmarss_items <- c(paste0("Q7.2_", 1:19), "Q8.2_11")
+rel <- imap_dfr(list("STARS (total)" = stars_all, "STARS: test and class anxiety" = test_items,
+                     "STARS: interpretation anxiety" = interp_items, "STARS: fear of asking for help" = help_items,
+                     "R-MARS-S" = rmarss_items), \(its, nm) bind_cols(Scale = nm, rel_row(its)))
+alpha <- rel$alpha[1]; alpha_rmarss <- rel$alpha[5]; rmarss_weak <- rel$min_ir[5]
+m_rm <- as.matrix(analysis_data[, rmarss_items]); m_rm <- m_rm[complete.cases(m_rm), ]
+weakest <- rmarss_items[which.min(sapply(seq_along(rmarss_items), \(i) cor(m_rm[, i], rowSums(m_rm[, -i]))))]
+stopifnot(weakest == "Q8.2_11", all(rel$min_ir[1:4] > 0.4))   # the untranslated cash-register item; text relies on this
+rel %>% mutate(across(alpha:max_aid, fmt)) %>%
+  tab("Reliability on the analysis sample. Item-rest r: correlation of an item with the total of the other items (smallest shown); alpha if deleted: largest alpha after removing one item.",
+      col.names = c("Scale", "Items", "Cronbach's alpha", "Mean inter-item r", "Smallest item-rest r", "Largest alpha if deleted"))
+```
 
 ## 3.4 Main analysis: random-effects meta-analysis of within-module correlations
 
@@ -275,6 +269,7 @@ run_meta <- function(dat, x = "stars_score", method = "pearson", min_n = 10) {
 
 ```{r main-meta, echo=TRUE}
 main <- run_meta(step5)
+S <- main$summary   # headline estimates, used below
 stopifnot(main$summary$N == nrow(analysis_data))
 ```
 
