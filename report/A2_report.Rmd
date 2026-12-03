@@ -190,7 +190,8 @@ has_grade <- has_grade %>%
          stars_test   = score(., test_items),
          stars_help   = score(., help_items),
          stars_interp = score(., interp_items),
-         stars_narm   = if_else(rowSums(!is.na(.[, stars_all])) > 0, rowSums(.[, stars_all], na.rm = TRUE), NA_real_),
+         stars_prorated = if_else(rowSums(!is.na(.[, stars_all])) >= 21,
+                                  rowMeans(.[, stars_all], na.rm = TRUE) * 23, NA_real_),
          rmarss_score = score(., c(items(1:19, "Q7.2_"), "Q8.2_11")),
          rmars_score  = score(., items(1:20, "Q8.2_")),
          sticsa_score = score(., items(1:21, "Q9.1_")))
@@ -409,9 +410,9 @@ Defensible analytic choices can change results (Silberzahn et al., 2018), and ch
 ```{r spec-grid, echo=TRUE}
 spec_grid <- expand_grid(excl = c("None", "Workshop rule", "All six checks"),
                          scale = c("All grades", "In-scale only"),
-                         measure = c("STARS", "STARS (missing items ignored)", "R-MARS-S"),
+                         measure = c("STARS", "STARS (prorated, <= 2 missing)", "R-MARS-S"),
                          method = c("Pearson", "Spearman"), min_n = c(5, 10, 30))
-xs <- c("STARS" = "stars_score", "STARS (missing items ignored)" = "stars_narm",
+xs <- c("STARS" = "stars_score", "STARS (prorated, <= 2 missing)" = "stars_prorated",
         "R-MARS-S" = "rmarss_score")
 B <- 1000   # permutations, used below
 ```
@@ -444,7 +445,7 @@ p1 <- ggplot(sc, aes(rank, d)) +
   labs(x = NULL, y = "Cohen's d") + theme(axis.text.x = element_blank())
 dash <- sc %>% transmute(rank, headline, `Exclusions` = str_remove(excl, " rule| checks"),
                          `Grades` = str_remove(scale, " only| grades"),
-                         `Anxiety` = recode(measure, "STARS (missing items ignored)" = "STARS, items NA ignored"),
+                         `Anxiety` = recode(measure, "STARS (prorated, <= 2 missing)" = "STARS, prorated"),
                          `Correlation` = method, `Min. size` = paste(min_n)) %>%
   pivot_longer(-c(rank, headline), names_to = "choice", values_to = "option") %>%
   mutate(choice = factor(choice, levels = c("Exclusions", "Grades", "Anxiety", "Correlation", "Min. size")))
